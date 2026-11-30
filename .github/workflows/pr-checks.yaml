@@ -151,8 +151,8 @@ jobs:
       COMPOSE_PROJECT_NAME: ci-${{ github.run_id }}
       DOCKER_BUILDKIT: "1"
     container:
-      # python:3.14.2-bookworm pinned to digest for security (amd64)
-      image: python:3.14.2-bookworm@sha256:bee107ebb973b658218ed57303beb7a8fd9f187dd574a740bc62bc88ea39b629
+      # CPython 3.14.10 includes the CVE-2026-115557 SSL fix.
+      image: python:3.14.10-bookworm@sha256:fbaf91204f2758a70a7f7d6cf3c2871851227152a54e6a7b5b59941c4566b6b5
       env:
         DOCKER_HOST: "tcp://docker:2375"
         DOCKER_TLS_CERTDIR: ""
@@ -318,7 +318,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
         with:
-          python-version: '3.14.8'
+          python-version: '3.14.10'
 
       - name: Install dependencies
         run: |

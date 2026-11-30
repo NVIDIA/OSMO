@@ -21,7 +21,7 @@ BASE_IMAGE_URL = "nvcr.io/nvidia/osmo/"
 
 IMAGE_TAG = ""
 
-PYTHON_VERSION = "3.14.8"
+PYTHON_VERSION = "3.14.10"
 
 ################
 #  Workspace   #
@@ -139,34 +139,34 @@ python.single_version_platform_override(
     coverage_tool = "@python_coverage_linux_x86_64//:coverage",
     platform = "x86_64-unknown-linux-gnu",
     python_version = PYTHON_VERSION,
-    sha256 = "d9ec7a6935ade8b671a57ebaf111083d7314eab8dae5071d167054dadd2b97d6",
+    sha256 = "73ee0629c19e9f87077f318cd50d7e703137c274479ce8e8fd5723e75c86c9bc",
     strip_prefix = "python",
     urls = [
-        "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.14.8%2B20261003-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
+        "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.14.10%2B20261124-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz",
     ],
 )
 python.single_version_platform_override(
     platform = "aarch64-unknown-linux-gnu",
     python_version = PYTHON_VERSION,
-    sha256 = "ece2bf3d4b47c80c2403c5f32fa51a9458abaee93c10def8acafb5f45163e77d",
+    sha256 = "2f5df923b202f9054b665c4b4c6ee3fc08bf1ec46cc640bb68ec52aecc658d30",
     strip_prefix = "python",
     urls = [
-        "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.14.8%2B20261003-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
+        "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.14.10%2B20261124-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz",
     ],
 )
 python.single_version_platform_override(
     platform = "aarch64-apple-darwin",
     python_version = PYTHON_VERSION,
-    sha256 = "ed14e9042f36c0aa18383f5d9729bcbf17847e842666a793b5a5a5d8505c0ca1",
+    sha256 = "81fca81fcc8a715288fd12286b66bbdaaf4a0db6818bc91826ddbcffae2ac2cf",
     strip_prefix = "python",
     urls = [
-        "https://github.com/astral-sh/python-build-standalone/releases/download/20261003/cpython-3.14.8%2B20261003-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.14.10%2B20261124-aarch64-apple-darwin-install_only_stripped.tar.gz",
     ],
 )
 use_repo(
     python,
-    "python_3_14_8_aarch64-unknown-linux-gnu",
-    "python_3_14_8_x86_64-unknown-linux-gnu",
+    "python_3_14_10_aarch64-unknown-linux-gnu",
+    "python_3_14_10_x86_64-unknown-linux-gnu",
 )
 
 pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")

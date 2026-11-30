@@ -62,6 +62,9 @@ uncalled-for>=0.2.0
 # JWT
 pyjwt==2.15.1
 
+# DNS parser security floor (CVE-2026-114605); requires Python >=3.11.
+dnspython==2.9.0
+
 # Requests
 certifi==2026.10.19
 requests==2.34.2
