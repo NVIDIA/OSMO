@@ -61,6 +61,6 @@ mypy_cli(
         type_requirement("types-urllib3"),
         type_requirement("types-aiofiles"),
     ],
-    python_version = "3.14.8",
+    python_version = "3.14.10",
     tags = ["no-mypy"],
 )
