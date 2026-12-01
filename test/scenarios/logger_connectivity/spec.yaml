@@ -30,7 +30,7 @@ workflow:
       storage: 1Gi
   tasks:
   - name: logger-probe
-    image: python:3.10-slim
+    image: python:3.11.18-slim@sha256:7032841967d07aa3353905945dc186901c89b6b319c61425f4439f677a4a8a34
     command: ["python3"]
     args: ["/tmp/oetf/task.py"]
     resource: default
