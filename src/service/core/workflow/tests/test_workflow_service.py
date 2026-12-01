@@ -104,7 +104,8 @@ class WorkflowServiceTestCase(
                 service_auth_file=cls.service_auth_file.name,
             ),
         )
-        cls.client = testclient.TestClient(service.app)
+        # Share one ASGI event loop across request threads, as a server worker does.
+        cls.client = cls.enterClassContext(testclient.TestClient(service.app))
 
         # Create a test image
         cls.test_image_digest = cls.registry_container.create_image(cls.TEST_IMAGE_NAME)

@@ -74,8 +74,8 @@ jobs:
       COMPOSE_PROJECT_NAME: cov-${{ github.run_id }}
       DOCKER_BUILDKIT: "1"
     container:
-      # python:3.10.18-bullseye pinned to digest for security (amd64)
-      image: python:3.10.18-bullseye@sha256:4e96d6c7c610e5b2a46ff8a36cc76a159d57a5b865d580eda29d51afdc1a1923
+      # Match the patched Python and Debian release used by PR checks.
+      image: python:3.14.10-bookworm@sha256:fbaf91204f2758a70a7f7d6cf3c2871851227152a54e6a7b5b59941c4566b6b5
       env:
         DOCKER_HOST: "tcp://docker:2375"
         DOCKER_TLS_CERTDIR: ""

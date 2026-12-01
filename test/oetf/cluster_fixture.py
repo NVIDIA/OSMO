@@ -447,7 +447,10 @@ class ClusterFixture(OetfFixture):
                     'containers': [
                         {
                             'name': 'http',
-                            'image': 'python:3.14.2-bookworm',
+                            'image': (
+                                'python:3.14.10-bookworm@sha256:'
+                                'fbaf91204f2758a70a7f7d6cf3c2871851227152a54e6a7b5b59941c4566b6b5'
+                            ),
                             'command': [
                                 'python3',
                                 '-m',
