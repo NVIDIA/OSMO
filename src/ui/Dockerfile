@@ -55,8 +55,8 @@
 # =============================================================================
 # Stage 1: Dependencies (cached unless package.json/pnpm-lock.yaml change)
 # =============================================================================
-ARG NODE_BUILD_IMAGE=node:24.22.1-slim
-ARG NODE_DISTROLESS_IMAGE=nvcr.io/nvidia/distroless/node:24-v4.1.8
+ARG NODE_BUILD_IMAGE=node:24.22.3-slim
+ARG NODE_DISTROLESS_IMAGE=nvcr.io/nvidia/distroless/node:24-v4.2.3
 
 FROM ${NODE_BUILD_IMAGE} AS deps
 
@@ -190,7 +190,7 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
 
 # Copy cache directory from cache-prep stage (with correct permissions)
-# Must be done before switching to nonroot user to ensure proper permissions
+# Must be done before switching to the runtime user to ensure proper permissions
 COPY --from=cache-prep --chown=1000:1000 /cache ./.next/cache
 
 # =============================================================================
@@ -209,7 +209,7 @@ ENV NEXT_PUBLIC_APP_NAME=OSMO
 # ENV NEXT_PUBLIC_OSMO_API_HOSTNAME=osmo-service.osmo.svc.cluster.local:80
 # ENV NEXT_PUBLIC_OSMO_SSL_ENABLED=false
 
-USER nonroot
+USER 1000:1000
 
 # Match legacy UI pattern: entrypoint=node, cmd=server.js
 ENTRYPOINT ["node"]
