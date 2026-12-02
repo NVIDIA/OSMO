@@ -18,9 +18,9 @@ version: 1
 
 sources:
   - channel: jammy-security main universe
-    url: https://ports.ubuntu.com/ubuntu-ports
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z
   - channel: jammy main universe
-    url: https://ports.ubuntu.com/ubuntu-ports
+    url: https://snapshot.ubuntu.com/ubuntu/20261201T000000Z
   - channel: jammy stable
     url: https://download.docker.com/linux/ubuntu
     key: https://download.docker.com/linux/ubuntu/gpg
@@ -30,8 +30,8 @@ archs:
 
 packages:
   - ca-certificates
-  - docker-ce-cli
-  - docker-buildx-plugin
+  - docker-ce-cli (= 5:29.4.1-1~ubuntu.22.04~jammy)
+  - docker-buildx-plugin (= 0.33.0-1~ubuntu.22.04~jammy)
   - build-essential
   - libenchant-2-2
   - bash

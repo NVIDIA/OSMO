@@ -370,8 +370,8 @@ apt.install(
 
 oci.pull(
     name = "distroless_cc",
-    digest = "sha256:c00b17d366579fa94e43398e9cbdc017647188491709e661104cfe69a6f283e7",
-    image = BASE_DISTROLESS_IMAGE_URL + "cc:v4.1.7",
+    digest = "sha256:60a83abb3f1b2e3c58d80c37bde9baa1c0f5c316701ce93f52f35399b91c0143",
+    image = BASE_DISTROLESS_IMAGE_URL + "cc:v4.2.3",
     platforms = [
         "linux/arm64/v8",
         "linux/amd64",
