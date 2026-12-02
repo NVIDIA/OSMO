@@ -50,10 +50,10 @@ mcp>=1.27,<2
 # these explicit server-import dependencies avoid upgrading OSMO's existing
 # Uvicorn/WebSocket runtime through the broad `server` extra.
 fastmcp-slim[mcp]==3.4.7
-authlib>=1.6.11
+authlib>=1.9.5
 griffelib>=2.0.0
 jsonref>=1.1.0
-joserfc>=1.7.4
+joserfc>=1.7.5
 packaging>=24.0
 py-key-value-aio[filetree,memory,redis,wrappers-encryption]>=0.4.4,<0.5.0
 python-multipart>=0.0.32
@@ -62,11 +62,12 @@ uncalled-for>=0.2.0
 # JWT
 pyjwt==2.15.1
 
-dnspython==2.9.0
+dnspython==2.9.2
 
 # Requests
 certifi==2026.10.19
 requests==2.34.2
+oauthlib>=4.0.1
 urllib3==2.8.0
 idna==3.16
 
@@ -136,4 +137,4 @@ azure-identity==1.23.1
 
 # Async
 aiofiles==25.1.0
-anyio==4.15.1
+anyio==4.16.0
