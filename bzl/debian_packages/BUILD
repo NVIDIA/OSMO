@@ -16,13 +16,6 @@
 
 # Debian package manifests and lockfiles for rules_distroless
 #
-# Ubuntu sources use the same dated snapshot for both architectures so package
-# downloads remain available after the live archive replaces a package. To
-# refresh packages, advance the snapshot date in all four manifests and run the
-# lock commands below. Review the resulting package versions and hashes.
-# Snapshot service: https://snapshot.ubuntu.com/
-# Docker packages use their own repository, independently of the Ubuntu snapshot.
-#
 # ## Regular Service Packages
 # Files: debian_packages.yaml (amd64), debian_packages_arm64.yaml (arm64), *.lock.json (auto-generated)
 # Used for: General service container images
