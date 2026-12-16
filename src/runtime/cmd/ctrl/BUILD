@@ -47,6 +47,8 @@ go_test(
     gotags = ["integration"],
     deps = [
         "//src/runtime/pkg/common:common",
+        "//src/runtime/pkg/data:data",
+        "//src/runtime/pkg/messages:messages",
         "@com_github_gorilla_websocket//:go_default_library",
     ],
 )
