@@ -881,6 +881,7 @@ func sendLogs(logSource string, logQueue *common.CircularBuffer, logsPeriodMs in
 					logMsg := messages.CreateLog(logSource, warningMsg, messages.StdErr)
 					err := messages.Put(webConn, logMsg)
 					if err != nil {
+						bufferMutex.Unlock()
 						continue
 					}
 					numDroppedMsg = 0
