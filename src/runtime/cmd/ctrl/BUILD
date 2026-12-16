@@ -14,7 +14,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_library")
+load("@io_bazel_rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@bazel_gazelle//:def.bzl", "gazelle")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
@@ -36,6 +36,18 @@ go_library(
         "//src/runtime/pkg/rsync:rsync",
         "@com_github_gorilla_websocket//:go_default_library",
         "@in_gopkg_yaml_v3//:yaml_v3",
+    ],
+)
+
+go_test(
+    name = "ctrl_test",
+    size = "small",
+    srcs = ["ctrl_test.go"],
+    embed = [":ctrl"],
+    gotags = ["integration"],
+    deps = [
+        "//src/runtime/pkg/common:common",
+        "@com_github_gorilla_websocket//:go_default_library",
     ],
 )
 
