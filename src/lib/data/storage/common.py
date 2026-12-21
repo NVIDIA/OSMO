@@ -530,7 +530,7 @@ def list_local_files(
 
                 returned_entries = True
                 yield LocalFileResult(
-                    size=os.stat(file_abs_path).st_size if size is None else size,
+                    size=size,
                     abs_path=file_abs_path,
                     rel_path=file_rel_path,
                 )

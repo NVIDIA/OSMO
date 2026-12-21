@@ -14,7 +14,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
-"""Open workflow outputs without following symlinks."""
+"""Open upload sources without following symlinks."""
 
 import ctypes
 import errno
@@ -26,15 +26,10 @@ import sys
 from typing import Iterator
 
 
-def restricted() -> bool:
-    """Only the controller sets the root, before starting the upload CLI."""
-    return 'OSMO_UPLOAD_ROOT' in os.environ
-
-
 # Linux UAPI: asm/unistd.h and linux/openat2.h (x86_64 and aarch64).
 _SYS_OPENAT2 = 437
 _RESOLVE_NO_SYMLINKS = 0x04
-_RESOLVE_BENEATH = 0x08
+_AT_FDCWD = -100
 
 if sys.platform == 'linux':
     _syscall = ctypes.CDLL(None, use_errno=True).syscall
@@ -47,38 +42,28 @@ class _OpenHow(ctypes.Structure):
 
 
 def _open(path: str, flags: int) -> int:
-    root = os.environ['OSMO_UPLOAD_ROOT']
-    if not os.path.isabs(root) or not os.path.isabs(path) or '..' in path.split('/'):
+    # Check every component again when a worker opens a file or retries a transfer.
+    if '\0' in path or '..' in path.split('/'):
         raise PermissionError(errno.EACCES, 'Invalid upload path', path)
-    relative = os.path.relpath(path, root)
-    if relative.split('/')[0] == '..' or '\0' in relative:
-        raise PermissionError(errno.EACCES, 'Invalid upload path', path)
+    if sys.platform == 'darwin' and hasattr(os, 'O_NOFOLLOW_ANY'):
+        return os.open(path, flags | os.O_NOFOLLOW_ANY)
+    if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'aarch64'):
+        raise OSError(errno.ENOTSUP, 'Upload requires no-symlink support', path)
 
-    root_fd = os.open(os.path.normpath(root), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        if sys.platform == 'darwin' and hasattr(os, 'O_NOFOLLOW_ANY'):
-            return os.open(relative, flags | os.O_NOFOLLOW_ANY, dir_fd=root_fd)
-        if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'aarch64'):
-            raise OSError(errno.ENOTSUP, 'Secure upload unavailable', path)
-
-        how = _OpenHow(flags | os.O_CLOEXEC, 0, _RESOLVE_BENEATH | _RESOLVE_NO_SYMLINKS)
-        fd = _syscall(
-            ctypes.c_long(_SYS_OPENAT2), ctypes.c_int(root_fd),
-            ctypes.c_char_p(os.fsencode(relative)), ctypes.byref(how),
-            ctypes.c_size_t(ctypes.sizeof(how)),
-        )
-        if fd < 0:
-            error = ctypes.get_errno()
-            raise OSError(error, os.strerror(error), path)
-        return fd
-    finally:
-        os.close(root_fd)
+    how = _OpenHow(flags | os.O_CLOEXEC, 0, _RESOLVE_NO_SYMLINKS)
+    fd = _syscall(
+        ctypes.c_long(_SYS_OPENAT2), ctypes.c_int(_AT_FDCWD),
+        ctypes.c_char_p(os.fsencode(path)), ctypes.byref(how),
+        ctypes.c_size_t(ctypes.sizeof(how)),
+    )
+    if fd < 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error), path)
+    return fd
 
 
 def opener(path: str, flags: int) -> int:
     """Open output files without following symlinks, including on retries."""
-    if not restricted():
-        return os.open(path, flags)
     fd = _open(path, flags | os.O_NONBLOCK)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
@@ -90,8 +75,6 @@ def opener(path: str, flags: int) -> int:
 
 
 def source_stat(path: str) -> os.stat_result:
-    if not restricted():
-        return os.stat(path)
     fd = _open(path, os.O_RDONLY | os.O_NONBLOCK)
     try:
         return os.fstat(fd)
@@ -99,15 +82,8 @@ def source_stat(path: str) -> os.stat_result:
         os.close(fd)
 
 
-def walk(path: str) -> Iterator[tuple[str, int | None]]:
-    """Enumerate workflow outputs without following symlinks."""
-    if not restricted():
-        for directory, _, files in os.walk(path):
-            for name in sorted(files):
-                # Preserve CLI filtering before stat (unmatched links may be broken).
-                yield os.path.join(directory, name), None
-        return
-
+def walk(path: str) -> Iterator[tuple[str, int]]:
+    """Walk one source directory, skipping links and non-regular files."""
     pending = [path]
     while pending:
         directory = pending.pop()

@@ -157,3 +157,14 @@ func TestSendLogs(t *testing.T) {
 		})
 	}
 }
+
+func TestValidKPIPath(t *testing.T) {
+	for _, path := range []string{"", "../outside", "/absolute", "dir/../../file", "$HOME/kpi", "*", "dir/*"} {
+		if validKPIPath(path) {
+			t.Errorf("accepted KPI path %q", path)
+		}
+	}
+	if !validKPIPath("metrics/results.json") {
+		t.Error("rejected nested KPI file")
+	}
+}

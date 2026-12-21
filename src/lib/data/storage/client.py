@@ -41,7 +41,7 @@ from . import (
     uploading,
 )
 from .backends import common as backends_common
-from .core import executor, header, upload_source
+from .core import executor, header
 from ...utils import (
     logging as logging_utils,
     osmo_errors,
@@ -442,9 +442,8 @@ class Client(pydantic.BaseModel):
         remote_prefix = self._validate_remote_path(destination_prefix)
 
         for upload_path in source_paths:
-            # realpath would erase links before the controller can reject them.
-            resolved_local_path = (upload_path if upload_source.restricted()
-                                   else paths.resolve_local_path(upload_path))
+            # Keep symlinks visible to the upload worker.
+            resolved_local_path = os.path.abspath(os.path.expandvars(os.path.expanduser(upload_path)))
             upload_paths.append(
                 uploading.UploadPath(
                     source=resolved_local_path,

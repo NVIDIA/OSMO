@@ -33,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -1101,6 +1102,11 @@ func downloadInputs(c net.Conn, inputs common.ArrayFlags, inputPath string,
 	osmoChan <- "All Inputs Gathered"
 }
 
+func validKPIPath(path string) bool {
+	// The upload CLI expands environment variables and treats a trailing /* as a directory.
+	return filepath.IsLocal(path) && !strings.ContainsAny(path, "$*")
+}
+
 func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 	outputPath string, metadataFile string, osmoChan chan string,
 	metricChan chan metrics.Metric, retryId string, groupName string,
@@ -1138,25 +1144,29 @@ func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 		}
 
 		if kpiInfo, isTypeKpi := outputInfo.(*data.KpiOutput); isTypeKpi {
-			kpiPath := outputPath + kpiInfo.Path
+			if !validKPIPath(kpiInfo.Path) {
+				osmo_errors.SetExitCode(osmo_errors.INVALID_INPUT_CODE)
+				panic(fmt.Sprintf("Invalid KPI path: %s", kpiInfo.Path))
+			}
 			root, err := os.OpenRoot(outputPath)
 			if err != nil {
 				panic(err)
 			}
-			_, err = root.Lstat(kpiInfo.Path)
+			info, err := root.Lstat(kpiInfo.Path)
 			root.Close()
 			if errors.Is(err, os.ErrNotExist) {
-				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", kpiPath)
-			} else {
-				// kpi file exists
-				outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,
-					taskName, outputType.GetUrlIdentifier(), outputIndex)
+				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", outputPath+kpiInfo.Path)
+				continue
 			}
-
-		} else {
-			outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,
-				taskName, outputType.GetUrlIdentifier(), outputIndex)
+			if err != nil {
+				panic(err)
+			}
+			if !info.Mode().IsRegular() {
+				panic(fmt.Sprintf("Expected a regular KPI file: %s", kpiInfo.Path))
+			}
 		}
+		outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,
+			taskName, outputType.GetUrlIdentifier(), outputIndex)
 	}
 
 	osmoChan <- "All Outputs Uploaded"
@@ -1370,11 +1380,6 @@ execLogs:
 		}
 	}
 	log.Println("Exec finished")
-
-	// Disable symlinks in workflow outputs.
-	if err := os.Setenv("OSMO_UPLOAD_ROOT", cmdArgs.OutputPath); err != nil {
-		panic(err)
-	}
 
 	// Send files to be uploaded
 	outputStartTime := time.Now().Format("2006-01-02 15:04:05.000")

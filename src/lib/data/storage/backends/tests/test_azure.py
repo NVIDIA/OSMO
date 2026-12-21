@@ -791,11 +791,9 @@ class AzureBlobStorageClientListObjectsTest(unittest.TestCase):
 class AzureBlobStorageClientUploadTest(unittest.TestCase):
     """Tests for AzureBlobStorageClient.upload()."""
 
-    def test_controller_upload_rejects_symlink(self):
+    def test_upload_rejects_symlink(self):
         client, azure_mock = _build_client()
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
-            os.environ, OSMO_UPLOAD_ROOT=root,
-        ):
+        with tempfile.TemporaryDirectory() as root:
             with open(os.path.join(root, 'regular'), 'wb') as stream:
                 stream.write(b'data')
             path = os.path.join(root, 'alias')
