@@ -1139,7 +1139,13 @@ func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 
 		if kpiInfo, isTypeKpi := outputInfo.(*data.KpiOutput); isTypeKpi {
 			kpiPath := outputPath + kpiInfo.Path
-			if _, err := os.Stat(kpiPath); errors.Is(err, os.ErrNotExist) {
+			root, err := os.OpenRoot(outputPath)
+			if err != nil {
+				panic(err)
+			}
+			_, err = root.Lstat(kpiInfo.Path)
+			root.Close()
+			if errors.Is(err, os.ErrNotExist) {
 				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", kpiPath)
 			} else {
 				// kpi file exists
@@ -1364,6 +1370,11 @@ execLogs:
 		}
 	}
 	log.Println("Exec finished")
+
+	// Disable symlinks in workflow outputs.
+	if err := os.Setenv("OSMO_UPLOAD_ROOT", cmdArgs.OutputPath); err != nil {
+		panic(err)
+	}
 
 	// Send files to be uploaded
 	outputStartTime := time.Now().Format("2006-01-02 15:04:05.000")

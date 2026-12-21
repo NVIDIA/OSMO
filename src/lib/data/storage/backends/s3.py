@@ -39,7 +39,7 @@ import mypy_boto3_s3.type_defs
 
 from . import common
 from .. import credentials
-from ..core import client, provider
+from ..core import client, provider, upload_source
 from ....utils import common as utils_common
 
 logger = logging.getLogger(__name__)
@@ -1011,16 +1011,19 @@ class S3StorageClient(client.StorageClient):
 
         def _call_api() -> client.UploadResponse:
             try:
-                self._s3_client.upload_file(
-                    Filename=filename,
-                    Bucket=bucket,
-                    Key=key,
-                    ExtraArgs={
-                        'ContentType': client.get_content_type(filename),
-                    },
-                    Callback=progress,
-                    Config=_get_s3_transfer_config(),
-                )
+                extra_args = {'ContentType': client.get_content_type(filename)}
+                config = _get_s3_transfer_config()
+                if upload_source.restricted():
+                    with open(filename, 'rb', opener=upload_source.opener) as data:
+                        self._s3_client.upload_fileobj(
+                            Fileobj=data, Bucket=bucket, Key=key, ExtraArgs=extra_args,
+                            Callback=progress, Config=config,
+                        )
+                else:
+                    self._s3_client.upload_file(
+                        Filename=filename, Bucket=bucket, Key=key, ExtraArgs=extra_args,
+                        Callback=progress, Config=config,
+                    )
             except Exception as err:  # pylint: disable=broad-except
                 progress(-amount_uploaded)
                 raise err
