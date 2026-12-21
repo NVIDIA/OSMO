@@ -1011,18 +1011,14 @@ class S3StorageClient(client.StorageClient):
 
         def _call_api() -> client.UploadResponse:
             try:
-                extra_args = {'ContentType': client.get_content_type(filename)}
-                config = _get_s3_transfer_config()
-                if upload_source.restricted():
-                    with open(filename, 'rb', opener=upload_source.opener) as data:
-                        self._s3_client.upload_fileobj(
-                            Fileobj=data, Bucket=bucket, Key=key, ExtraArgs=extra_args,
-                            Callback=progress, Config=config,
-                        )
-                else:
-                    self._s3_client.upload_file(
-                        Filename=filename, Bucket=bucket, Key=key, ExtraArgs=extra_args,
-                        Callback=progress, Config=config,
+                with open(filename, 'rb', opener=upload_source.opener) as data:
+                    self._s3_client.upload_fileobj(
+                        Fileobj=data,
+                        Bucket=bucket,
+                        Key=key,
+                        ExtraArgs={'ContentType': client.get_content_type(filename)},
+                        Callback=progress,
+                        Config=_get_s3_transfer_config(),
                     )
             except Exception as err:  # pylint: disable=broad-except
                 progress(-amount_uploaded)

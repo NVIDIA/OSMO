@@ -250,10 +250,8 @@ class TestUploadWorkerResume(unittest.TestCase):
             'deadbeef',
         )
 
-    def test_controller_checksum_rejects_replaced_file(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
-            os.environ, OSMO_UPLOAD_ROOT=root,
-        ):
+    def test_checksum_rejects_replaced_file(self):
+        with tempfile.TemporaryDirectory() as root:
             source = os.path.join(root, 'file')
             with open(source, 'wb') as stream:
                 stream.write(b'data')
@@ -359,26 +357,24 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
             self.assertEqual(results[0].destination, os.path.join('prefix', 'a.txt'))
             self.assertFalse(results[0].resume)
 
-    def test_controller_skips_links_but_cli_keeps_file_links(self):
+    def test_multiple_sources_skip_links_and_keep_regular_files(self):
         with tempfile.TemporaryDirectory() as root:
             with open(os.path.join(root, 'regular'), 'wb') as stream:
                 stream.write(b'data')
             os.symlink('regular', os.path.join(root, 'alias'))
-            paths = [uploading.UploadPath(
-                source=root + '/*', destination=common.RemotePath(container='bucket'))]
+            os.symlink('.', os.path.join(root, 'loop'))
+            with tempfile.TemporaryDirectory() as other:
+                second = os.path.join(other, 'second')
+                with open(second, 'wb') as stream:
+                    stream.write(b'second')
+                paths = [uploading.UploadPath(
+                    source=source, destination=common.RemotePath(container='bucket'),
+                ) for source in (root + '/*', second)]
+                items = uploading._upload_worker_input_generator(paths, None, False, None)
+                self.assertEqual([item.destination for item in items], ['regular', 'second'])
 
-            def sources():
-                return sorted(os.path.basename(item.source) for item in
-                              uploading._upload_worker_input_generator(paths, None, False, None))
-
-            self.assertEqual(sources(), ['alias', 'regular'])
-            with mock.patch.dict(os.environ, OSMO_UPLOAD_ROOT=root):
-                self.assertEqual(sources(), ['regular'])
-
-    def test_controller_opener_rejects_unsafe_paths(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
-            os.environ, OSMO_UPLOAD_ROOT=root,
-        ):
+    def test_opener_rejects_links_and_non_regular_files(self):
+        with tempfile.TemporaryDirectory() as root:
             os.mkdir(os.path.join(root, 'nested'))
             with open(os.path.join(root, 'nested', 'file'), 'wb') as stream:
                 stream.write(b'data')
@@ -389,8 +385,6 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaises(OSError):
                     with open(os.path.join(root, name), 'rb', opener=upload_source.opener):
                         self.fail('Unexpected successful open')
-            with self.assertRaises(PermissionError):
-                upload_source.source_stat(root + '-other/file')
 
     def test_generator_yields_directory_contents_with_resume_propagated(self):
         """A directory source yields inputs for each file with resume forwarded."""

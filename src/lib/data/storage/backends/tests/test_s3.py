@@ -1158,11 +1158,9 @@ class S3StorageClientListObjectsTest(unittest.TestCase):
 class S3StorageClientUploadTest(unittest.TestCase):
     """Tests for S3StorageClient.upload()."""
 
-    def test_controller_upload_uses_open_file_and_rechecks_paths(self):
+    def test_upload_uses_open_file_and_rechecks_paths(self):
         client, s3_mock = _make_storage_client()
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
-            os.environ, OSMO_UPLOAD_ROOT=root,
-        ):
+        with tempfile.TemporaryDirectory() as root:
             path = os.path.join(root, 'file')
             with open(path, 'wb') as stream:
                 stream.write(b'data')
@@ -1186,7 +1184,7 @@ class S3StorageClientUploadTest(unittest.TestCase):
         def fake_upload_file(**kwargs):
             kwargs['Callback'](4)
 
-        s3_mock.upload_file.side_effect = fake_upload_file
+        s3_mock.upload_fileobj.side_effect = fake_upload_file
 
         recorded: List[int] = []
         with tempfile.NamedTemporaryFile(delete=False) as tmp:
@@ -1211,7 +1209,7 @@ class S3StorageClientUploadTest(unittest.TestCase):
             kwargs['Callback'](3)
             raise RuntimeError('boom')
 
-        s3_mock.upload_file.side_effect = fake_upload_file
+        s3_mock.upload_fileobj.side_effect = fake_upload_file
 
         recorded: List[int] = []
         with tempfile.NamedTemporaryFile(delete=False) as tmp:

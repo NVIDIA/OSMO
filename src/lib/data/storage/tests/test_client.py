@@ -325,10 +325,8 @@ class TestUploadObjects(unittest.TestCase):
         self.assertEqual(len(upload_params.upload_paths), 1)
         self.assertEqual(upload_params.upload_paths[0].destination.container, 'bucket')
 
-    def test_controller_preserves_top_level_link_for_rejection(self):
-        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
-            os.environ, OSMO_UPLOAD_ROOT=root,
-        ):
+    def test_preserves_top_level_link_for_rejection(self):
+        with tempfile.TemporaryDirectory() as root:
             os.mkdir(os.path.join(root, 'folder'))
             link = os.path.join(root, 'alias')
             os.symlink('folder', link)
