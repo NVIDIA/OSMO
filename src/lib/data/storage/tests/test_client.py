@@ -26,10 +26,13 @@ resolution, header propagation, and error paths without any real network or
 filesystem I/O.
 """
 
+import os
+import tempfile
 import unittest
 from unittest import mock
 
 from src.lib.data.storage import client as client_module
+from src.lib.data.storage import common
 from src.lib.data.storage import copying
 from src.lib.data.storage import deleting
 from src.lib.data.storage import downloading
@@ -321,6 +324,23 @@ class TestUploadObjects(unittest.TestCase):
         upload_params = mock_upload.call_args[0][1]
         self.assertEqual(len(upload_params.upload_paths), 1)
         self.assertEqual(upload_params.upload_paths[0].destination.container, 'bucket')
+
+    def test_controller_preserves_top_level_link_for_rejection(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            os.environ, OSMO_UPLOAD_ROOT=root,
+        ):
+            os.mkdir(os.path.join(root, 'folder'))
+            link = os.path.join(root, 'alias')
+            os.symlink('folder', link)
+            with mock.patch.object(
+                uploading, 'upload_objects', return_value=_build_upload_summary(),
+            ) as upload:
+                self.client.upload_objects(link)
+            params = upload.call_args[0][1]
+            self.assertEqual(params.upload_paths[0].source, link)
+            with self.assertRaises(StopIteration) as result:
+                next(common.list_local_files(link))
+            self.assertTrue(result.exception.value)
 
     def test_upload_objects_with_list_source_passes_all_paths(self):
         """list source yields one UploadPath per element."""

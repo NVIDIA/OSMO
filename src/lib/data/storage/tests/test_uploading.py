@@ -44,7 +44,7 @@ from unittest import mock
 import pydantic
 
 from src.lib.data.storage import common, uploading
-from src.lib.data.storage.core import client, executor, progress, provider
+from src.lib.data.storage.core import client, executor, progress, provider, upload_source
 from src.lib.utils import osmo_errors
 
 
@@ -250,6 +250,23 @@ class TestUploadWorkerResume(unittest.TestCase):
             'deadbeef',
         )
 
+    def test_controller_checksum_rejects_replaced_file(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            os.environ, OSMO_UPLOAD_ROOT=root,
+        ):
+            source = os.path.join(root, 'file')
+            with open(source, 'wb') as stream:
+                stream.write(b'data')
+            paths = [uploading.UploadPath(
+                source=root + '/*', destination=common.RemotePath(container='bucket'))]
+            item, = uploading._upload_worker_input_generator(paths, None, True, None)
+            os.rename(source, source + '.original')
+            os.symlink('file.original', source)
+            with self.assertRaises(OSError):
+                uploading.upload_worker(item, self.provider, self.progress_updater)
+            self.storage_client.object_exists.assert_not_called()
+            self.storage_client.upload.assert_not_called()
+
     def test_upload_worker_resume_no_checksum_computes_and_skips_upload(self):
         """Resume + no checksum + check_checksum=True -> compute checksum then skip if exists."""
         self.storage_client.object_exists.return_value = _make_exists_response(exists=True)
@@ -341,6 +358,39 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
             self.assertEqual(results[0].source, file_path)
             self.assertEqual(results[0].destination, os.path.join('prefix', 'a.txt'))
             self.assertFalse(results[0].resume)
+
+    def test_controller_skips_links_but_cli_keeps_file_links(self):
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, 'regular'), 'wb') as stream:
+                stream.write(b'data')
+            os.symlink('regular', os.path.join(root, 'alias'))
+            paths = [uploading.UploadPath(
+                source=root + '/*', destination=common.RemotePath(container='bucket'))]
+
+            def sources():
+                return sorted(os.path.basename(item.source) for item in
+                              uploading._upload_worker_input_generator(paths, None, False, None))
+
+            self.assertEqual(sources(), ['alias', 'regular'])
+            with mock.patch.dict(os.environ, OSMO_UPLOAD_ROOT=root):
+                self.assertEqual(sources(), ['regular'])
+
+    def test_controller_opener_rejects_unsafe_paths(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            os.environ, OSMO_UPLOAD_ROOT=root,
+        ):
+            os.mkdir(os.path.join(root, 'nested'))
+            with open(os.path.join(root, 'nested', 'file'), 'wb') as stream:
+                stream.write(b'data')
+            os.symlink('nested', os.path.join(root, 'link'))
+            os.symlink('missing', os.path.join(root, 'broken'))
+            os.mkfifo(os.path.join(root, 'fifo'))
+            for name in ('link/file', 'broken', 'fifo', 'nested', 'nested/../nested/file'):
+                with self.subTest(name=name), self.assertRaises(OSError):
+                    with open(os.path.join(root, name), 'rb', opener=upload_source.opener):
+                        self.fail('Unexpected successful open')
+            with self.assertRaises(PermissionError):
+                upload_source.source_stat(root + '-other/file')
 
     def test_generator_yields_directory_contents_with_resume_propagated(self):
         """A directory source yields inputs for each file with resume forwarded."""

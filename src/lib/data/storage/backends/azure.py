@@ -32,7 +32,7 @@ from azure.identity import DefaultAzureCredential
 from azure.storage import blob
 
 from .. import credentials
-from ..core import client, provider
+from ..core import client, provider, upload_source
 from ....utils import common
 
 
@@ -641,7 +641,7 @@ class AzureBlobStorageClient(client.StorageClient):
         def _call_api() -> client.UploadResponse:
             try:
                 blob_client = self._azure_client.get_blob_client(bucket, key)
-                with open(filename, 'rb') as data:
+                with open(filename, 'rb', opener=upload_source.opener) as data:
                     blob_client.upload_blob(
                         data=data,
                         overwrite=True,

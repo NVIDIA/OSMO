@@ -1158,6 +1158,28 @@ class S3StorageClientListObjectsTest(unittest.TestCase):
 class S3StorageClientUploadTest(unittest.TestCase):
     """Tests for S3StorageClient.upload()."""
 
+    def test_controller_upload_uses_open_file_and_rechecks_paths(self):
+        client, s3_mock = _make_storage_client()
+        with tempfile.TemporaryDirectory() as root, mock.patch.dict(
+            os.environ, OSMO_UPLOAD_ROOT=root,
+        ):
+            path = os.path.join(root, 'file')
+            with open(path, 'wb') as stream:
+                stream.write(b'data')
+
+            def read_source(**kwargs):
+                self.assertEqual(kwargs['Fileobj'].read(), b'data')
+                kwargs['Callback'](4)
+
+            s3_mock.upload_fileobj.side_effect = read_source
+            self.assertEqual(client.upload(path, 'bucket', 'k').result.size, 4)
+            os.rename(path, path + '.original')
+            os.symlink('file.original', path)
+            with self.assertRaises(OSError):
+                client.upload(path, 'bucket', 'k')
+            s3_mock.upload_fileobj.assert_called_once()
+            s3_mock.upload_file.assert_not_called()
+
     def test_upload_returns_size_and_emits_progress(self):
         client, s3_mock = _make_storage_client()
 
