@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"math"
 	"net"
@@ -33,7 +34,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -1102,9 +1102,21 @@ func downloadInputs(c net.Conn, inputs common.ArrayFlags, inputPath string,
 	osmoChan <- "All Inputs Gathered"
 }
 
-func validKPIPath(path string) bool {
-	// The upload CLI expands environment variables and treats a trailing /* as a directory.
-	return filepath.IsLocal(path) && !strings.ContainsAny(path, "$*")
+func checkKPIFile(outputPath, path string) error {
+	// KPI paths name one file. The CLI expands variables and accepts directory uploads.
+	if !fs.ValidPath(path) || strings.ContainsAny(path, "$*") {
+		return fmt.Errorf("invalid KPI path: %q", path)
+	}
+	root, err := os.OpenRoot(outputPath)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat(path)
+	if err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("expected a regular KPI file: %q", path)
+	}
+	return err
 }
 
 func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
@@ -1136,33 +1148,22 @@ func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 		}
 
 		_, isTypeTask := outputInfo.(*data.TaskOutput)
-		_, isTypeKpi := outputInfo.(*data.KpiOutput)
+		kpi, isTypeKpi := outputInfo.(*data.KpiOutput)
 		if isTypeTask || isTypeKpi {
 			copyFile(serviceConfig, configLoc)
 		} else {
 			copyFile(userConfig, configLoc)
 		}
 
-		if kpiInfo, isTypeKpi := outputInfo.(*data.KpiOutput); isTypeKpi {
-			if !validKPIPath(kpiInfo.Path) {
-				osmo_errors.SetExitCode(osmo_errors.INVALID_INPUT_CODE)
-				panic(fmt.Sprintf("Invalid KPI path: %s", kpiInfo.Path))
-			}
-			root, err := os.OpenRoot(outputPath)
-			if err != nil {
-				panic(err)
-			}
-			info, err := root.Lstat(kpiInfo.Path)
-			root.Close()
+		if isTypeKpi {
+			err := checkKPIFile(outputPath, kpi.Path)
 			if errors.Is(err, os.ErrNotExist) {
-				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", outputPath+kpiInfo.Path)
+				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", outputPath+kpi.Path)
 				continue
 			}
 			if err != nil {
+				osmo_errors.SetExitCode(osmo_errors.INVALID_INPUT_CODE)
 				panic(err)
-			}
-			if !info.Mode().IsRegular() {
-				panic(fmt.Sprintf("Expected a regular KPI file: %s", kpiInfo.Path))
 			}
 		}
 		outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,

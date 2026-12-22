@@ -7,8 +7,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -158,13 +161,33 @@ func TestSendLogs(t *testing.T) {
 	}
 }
 
-func TestValidKPIPath(t *testing.T) {
-	for _, path := range []string{"", "../outside", "/absolute", "dir/../../file", "$HOME/kpi", "*", "dir/*"} {
-		if validKPIPath(path) {
-			t.Errorf("accepted KPI path %q", path)
+func TestCheckKPIFile(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "metrics"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "metrics/results.json"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for link, target := range map[string]string{
+		"alias": "metrics/results.json", "outside": t.TempDir(),
+	} {
+		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if !validKPIPath("metrics/results.json") {
-		t.Error("rejected nested KPI file")
+	if err := checkKPIFile(dir, "metrics/results.json"); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkKPIFile(dir, "missing.json"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("missing file: %v", err)
+	}
+	for _, path := range []string{
+		"", ".", "..", "../outside", "/absolute", "metrics/../alias", "metrics/../metrics/results.json",
+		"$HOME/kpi", "*", "metrics/*", "metrics", "alias", "outside/results.json",
+	} {
+		if err := checkKPIFile(dir, path); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Errorf("expected invalid KPI path %q, got %v", path, err)
+		}
 	}
 }
