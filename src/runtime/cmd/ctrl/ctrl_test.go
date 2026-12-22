@@ -170,7 +170,7 @@ func TestCheckKPIFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for link, target := range map[string]string{
-		"alias": "metrics/results.json", "outside": t.TempDir(),
+		"alias": "metrics/results.json", "broken": "missing.json", "outside": t.TempDir(),
 	} {
 		if err := os.Symlink(target, filepath.Join(dir, link)); err != nil {
 			t.Fatal(err)
@@ -182,9 +182,14 @@ func TestCheckKPIFile(t *testing.T) {
 	if err := checkKPIFile(dir, "missing.json"); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("missing file: %v", err)
 	}
+	for _, path := range []string{"alias", "broken"} {
+		if err := checkKPIFile(dir, path); !errors.Is(err, errKPISymlink) {
+			t.Errorf("expected skipped KPI symlink %q, got %v", path, err)
+		}
+	}
 	for _, path := range []string{
 		"", ".", "..", "../outside", "/absolute", "metrics/../alias", "metrics/../metrics/results.json",
-		"$HOME/kpi", "*", "metrics/*", "metrics", "alias", "outside/results.json",
+		"$HOME/kpi", "*", "metrics/*", "metrics", "outside/results.json",
 	} {
 		if err := checkKPIFile(dir, path); err == nil || errors.Is(err, os.ErrNotExist) {
 			t.Errorf("expected invalid KPI path %q, got %v", path, err)

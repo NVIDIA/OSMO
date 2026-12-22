@@ -48,6 +48,10 @@ from src.lib.data.storage.core import client, executor, progress, provider, uplo
 from src.lib.utils import osmo_errors
 
 
+def _temporary_directory() -> tempfile.TemporaryDirectory[str]:
+    return tempfile.TemporaryDirectory(dir=os.path.realpath(tempfile.gettempdir()))
+
+
 class _TestClientProvider:
     """Minimal StorageClientProvider implementation used to inject a mock client."""
 
@@ -251,7 +255,7 @@ class TestUploadWorkerResume(unittest.TestCase):
         )
 
     def test_checksum_rejects_replaced_file(self):
-        with tempfile.TemporaryDirectory() as root:
+        with _temporary_directory() as root:
             source = os.path.join(root, 'file')
             with open(source, 'wb') as stream:
                 stream.write(b'data')
@@ -271,7 +275,7 @@ class TestUploadWorkerResume(unittest.TestCase):
 
         with tempfile.NamedTemporaryFile(delete=False) as tmp_file:
             tmp_file.write(b'contents-for-checksum')
-            file_path = tmp_file.name
+            file_path = os.path.realpath(tmp_file.name)
         try:
             worker_input = uploading.UploadWorkerInput(
                 size=len(b'contents-for-checksum'),
@@ -334,7 +338,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_yields_single_file_input(self):
         """A single-file source yields one UploadWorkerInput with the expected destination."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             file_path = os.path.join(tmp_dir, 'a.txt')
             with open(file_path, 'w', encoding='utf-8') as file_obj:
                 file_obj.write('data')
@@ -358,12 +362,12 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
             self.assertFalse(results[0].resume)
 
     def test_multiple_sources_skip_links_and_keep_regular_files(self):
-        with tempfile.TemporaryDirectory() as root:
+        with _temporary_directory() as root:
             with open(os.path.join(root, 'regular'), 'wb') as stream:
                 stream.write(b'data')
             os.symlink('regular', os.path.join(root, 'alias'))
             os.symlink('.', os.path.join(root, 'loop'))
-            with tempfile.TemporaryDirectory() as other:
+            with _temporary_directory() as other:
                 second = os.path.join(other, 'second')
                 with open(second, 'wb') as stream:
                     stream.write(b'second')
@@ -374,7 +378,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
                 self.assertEqual([item.destination for item in items], ['regular', 'second'])
 
     def test_opener_rejects_links_and_non_regular_files(self):
-        with tempfile.TemporaryDirectory() as root:
+        with _temporary_directory() as root:
             os.mkdir(os.path.join(root, 'nested'))
             with open(os.path.join(root, 'nested', 'file'), 'wb') as stream:
                 stream.write(b'data')
@@ -388,7 +392,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_yields_directory_contents_with_resume_propagated(self):
         """A directory source yields inputs for each file with resume forwarded."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             for name in ('a.txt', 'b.txt'):
                 with open(os.path.join(tmp_dir, name), 'w', encoding='utf-8') as file_obj:
                     file_obj.write('data')
@@ -411,7 +415,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_regex_filters_non_matching_files(self):
         """A regex only yields inputs for files whose rel_path matches."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             for name in ('keep.txt', 'skip.log'):
                 with open(os.path.join(tmp_dir, name), 'w', encoding='utf-8') as file_obj:
                     file_obj.write('data')
@@ -433,7 +437,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_asterisk_source_strips_top_directory(self):
         """source ending in '/*' strips the top-level directory from the rel_path."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             sub_dir = os.path.join(tmp_dir, 'sub')
             os.makedirs(sub_dir)
             file_path = os.path.join(sub_dir, 'a.txt')
@@ -458,7 +462,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_destination_name_remaps_directory_first_segment(self):
         """Directory source + destination.name -> first path segment replaced."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             with open(os.path.join(tmp_dir, 'a.txt'), 'w', encoding='utf-8') as file_obj:
                 file_obj.write('data')
 
@@ -483,7 +487,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_destination_name_remaps_file_basename(self):
         """File source + destination.name -> basename replaced with the new name."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             file_path = os.path.join(tmp_dir, 'orig.txt')
             with open(file_path, 'w', encoding='utf-8') as file_obj:
                 file_obj.write('data')
@@ -509,7 +513,7 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
 
     def test_generator_forwards_callback_to_worker_input(self):
         """The generator threads the caller-supplied callback through each UploadWorkerInput."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             file_path = os.path.join(tmp_dir, 'a.txt')
             with open(file_path, 'w', encoding='utf-8') as file_obj:
                 file_obj.write('data')
@@ -578,7 +582,7 @@ class TestUploadObjects(unittest.TestCase):
 
     def test_upload_objects_upload_paths_variant_returns_summary(self):
         """upload_paths -> generator built, run_job called, UploadSummary returned."""
-        with tempfile.TemporaryDirectory() as tmp_dir:
+        with _temporary_directory() as tmp_dir:
             file_path = os.path.join(tmp_dir, 'f')
             with open(file_path, 'w', encoding='utf-8') as file_obj:
                 file_obj.write('x')
