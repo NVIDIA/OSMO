@@ -1102,6 +1102,8 @@ func downloadInputs(c net.Conn, inputs common.ArrayFlags, inputPath string,
 	osmoChan <- "All Inputs Gathered"
 }
 
+var errKPISymlink = errors.New("KPI file is a symlink")
+
 func checkKPIFile(outputPath, path string) error {
 	// KPI paths name one file. The CLI expands variables and accepts directory uploads.
 	if !fs.ValidPath(path) || strings.ContainsAny(path, "$*") {
@@ -1113,10 +1115,16 @@ func checkKPIFile(outputPath, path string) error {
 	}
 	defer root.Close()
 	info, err := root.Lstat(path)
-	if err == nil && !info.Mode().IsRegular() {
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return errKPISymlink
+	}
+	if !info.Mode().IsRegular() {
 		return fmt.Errorf("expected a regular KPI file: %q", path)
 	}
-	return err
+	return nil
 }
 
 func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
@@ -1157,6 +1165,10 @@ func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 
 		if isTypeKpi {
 			err := checkKPIFile(outputPath, kpi.Path)
+			if errors.Is(err, errKPISymlink) {
+				osmoChan <- fmt.Sprintf("Skipping KPI symlink: %s", kpi.Path)
+				continue
+			}
 			if errors.Is(err, os.ErrNotExist) {
 				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", outputPath+kpi.Path)
 				continue

@@ -21,6 +21,7 @@ The client module provides a unified interface for working with data in a remote
 import functools
 import logging
 import os
+import pathlib
 import collections.abc
 from typing import Dict, Generator, List, Literal, TypedDict, overload
 from typing_extensions import assert_never, Self, Unpack
@@ -443,7 +444,8 @@ class Client(pydantic.BaseModel):
 
         for upload_path in source_paths:
             # Keep symlinks visible to the upload worker.
-            resolved_local_path = os.path.abspath(os.path.expandvars(os.path.expanduser(upload_path)))
+            expanded = os.path.expandvars(os.path.expanduser(upload_path))
+            resolved_local_path = str(pathlib.Path(expanded).absolute())
             upload_paths.append(
                 uploading.UploadPath(
                     source=resolved_local_path,

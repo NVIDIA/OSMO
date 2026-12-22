@@ -1160,7 +1160,7 @@ class S3StorageClientUploadTest(unittest.TestCase):
 
     def test_upload_uses_open_file_and_rechecks_paths(self):
         client, s3_mock = _make_storage_client()
-        with tempfile.TemporaryDirectory() as root:
+        with tempfile.TemporaryDirectory(dir=os.path.realpath(tempfile.gettempdir())) as root:
             path = os.path.join(root, 'file')
             with open(path, 'wb') as stream:
                 stream.write(b'data')
@@ -1189,7 +1189,7 @@ class S3StorageClientUploadTest(unittest.TestCase):
         recorded: List[int] = []
         with tempfile.NamedTemporaryFile(delete=False) as tmp:
             tmp.write(b'data')
-            path = tmp.name
+            path = os.path.realpath(tmp.name)
 
         try:
             response = client.upload(
@@ -1214,7 +1214,7 @@ class S3StorageClientUploadTest(unittest.TestCase):
         recorded: List[int] = []
         with tempfile.NamedTemporaryFile(delete=False) as tmp:
             tmp.write(b'data')
-            path = tmp.name
+            path = os.path.realpath(tmp.name)
 
         try:
             with self.assertRaises(RuntimeError):
