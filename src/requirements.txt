@@ -44,7 +44,7 @@ uvicorn[standard]==0.31.1
 h11==0.16.0
 
 # Model Context Protocol
-mcp>=1.27,<2
+mcp>=1.30.0,<2
 
 # Endpoint-only MCP OAuth. FastMCP's OIDCProxy is used as a focused OAuth proxy;
 # these explicit server-import dependencies avoid upgrading OSMO's existing
@@ -68,7 +68,7 @@ dnspython==2.9.2
 certifi==2026.10.19
 requests==2.34.2
 oauthlib>=4.0.1
-urllib3==2.8.0
+urllib3==2.8.1
 idna==3.16
 
 # Jinja
