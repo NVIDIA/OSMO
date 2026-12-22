@@ -104,6 +104,10 @@ Upload data directly to cloud storage (S3, GCS, Azure) using URLs:
 
   1. Files from ``{{output}}`` are uploaded to the S3 bucket after task completion.
 
+Workflow outputs and ``osmo data upload`` skip symbolic links inside directories.
+An explicitly specified source path containing a symbolic link is rejected.
+Use regular files and directories for uploads.
+
 Downloading Data
 ----------------
 

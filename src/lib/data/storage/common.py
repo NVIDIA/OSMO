@@ -32,7 +32,7 @@ from typing_extensions import override
 import pydantic
 
 from . import metrics
-from .core import executor
+from .core import executor, upload_source
 from ...utils import common, osmo_errors
 
 
@@ -502,8 +502,7 @@ def list_local_files(
     returned_entries = False
 
     try:
-        # Get the stats of the local path (follows symlinks)
-        stat_result: os.stat_result = os.stat(local_path)
+        stat_result = upload_source.source_stat(local_path)
 
         if has_asterisk and not stat.S_ISDIR(stat_result.st_mode):
             # User provided a path with an asterisk, but it is not a directory
@@ -522,29 +521,19 @@ def list_local_files(
             )
 
         elif stat.S_ISDIR(stat_result.st_mode):  # Directory
-            # TODO: support os.walk followlinks with cycle detection
-            for (root, _, files) in os.walk(local_path, topdown=True):
-                # Traverse lexicographically
-                files.sort()
+            for file_abs_path, size in upload_source.walk(local_path):
+                file_rel_path = get_upload_relative_path(
+                    file_abs_path, local_path, has_asterisk=has_asterisk,
+                )
+                if regex_pattern and not regex_pattern.match(file_rel_path):
+                    continue
 
-                for file in files:
-                    file_abs_path = os.path.join(root, file)
-
-                    file_rel_path = get_upload_relative_path(
-                        file_abs_path,
-                        local_path,
-                        has_asterisk=has_asterisk,
-                    )
-
-                    if regex_pattern and not regex_pattern.match(file_rel_path):
-                        continue
-
-                    returned_entries = True
-                    yield LocalFileResult(
-                        size=os.stat(file_abs_path).st_size,
-                        abs_path=file_abs_path,
-                        rel_path=file_rel_path,
-                    )
+                returned_entries = True
+                yield LocalFileResult(
+                    size=size,
+                    abs_path=file_abs_path,
+                    rel_path=file_rel_path,
+                )
 
         else:
             # Other type (socket, device, etc.)

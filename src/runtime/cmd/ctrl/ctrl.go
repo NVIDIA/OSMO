@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"math"
 	"net"
@@ -1101,6 +1102,31 @@ func downloadInputs(c net.Conn, inputs common.ArrayFlags, inputPath string,
 	osmoChan <- "All Inputs Gathered"
 }
 
+var errKPISymlink = errors.New("KPI file is a symlink")
+
+func checkKPIFile(outputPath, path string) error {
+	// KPI paths name one file. The CLI expands variables and accepts directory uploads.
+	if !fs.ValidPath(path) || strings.ContainsAny(path, "$*") {
+		return fmt.Errorf("invalid KPI path: %q", path)
+	}
+	root, err := os.OpenRoot(outputPath)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	info, err := root.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return errKPISymlink
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("expected a regular KPI file: %q", path)
+	}
+	return nil
+}
+
 func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 	outputPath string, metadataFile string, osmoChan chan string,
 	metricChan chan metrics.Metric, retryId string, groupName string,
@@ -1130,27 +1156,30 @@ func uploadOutputs(c net.Conn, outputs common.ArrayFlags,
 		}
 
 		_, isTypeTask := outputInfo.(*data.TaskOutput)
-		_, isTypeKpi := outputInfo.(*data.KpiOutput)
+		kpi, isTypeKpi := outputInfo.(*data.KpiOutput)
 		if isTypeTask || isTypeKpi {
 			copyFile(serviceConfig, configLoc)
 		} else {
 			copyFile(userConfig, configLoc)
 		}
 
-		if kpiInfo, isTypeKpi := outputInfo.(*data.KpiOutput); isTypeKpi {
-			kpiPath := outputPath + kpiInfo.Path
-			if _, err := os.Stat(kpiPath); errors.Is(err, os.ErrNotExist) {
-				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", kpiPath)
-			} else {
-				// kpi file exists
-				outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,
-					taskName, outputType.GetUrlIdentifier(), outputIndex)
+		if isTypeKpi {
+			err := checkKPIFile(outputPath, kpi.Path)
+			if errors.Is(err, errKPISymlink) {
+				osmoChan <- fmt.Sprintf("Skipping KPI symlink: %s", kpi.Path)
+				continue
 			}
-
-		} else {
-			outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,
-				taskName, outputType.GetUrlIdentifier(), outputIndex)
+			if errors.Is(err, os.ErrNotExist) {
+				osmoChan <- fmt.Sprintf("KPI file: %s does not exist", outputPath+kpi.Path)
+				continue
+			}
+			if err != nil {
+				osmo_errors.SetExitCode(osmo_errors.INVALID_INPUT_CODE)
+				panic(err)
+			}
 		}
+		outputInfo.UploadFolder(c, outputPath, osmoChan, metricChan, retryId, groupName,
+			taskName, outputType.GetUrlIdentifier(), outputIndex)
 	}
 
 	osmoChan <- "All Outputs Uploaded"
