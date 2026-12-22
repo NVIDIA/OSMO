@@ -1158,18 +1158,38 @@ class S3StorageClientListObjectsTest(unittest.TestCase):
 class S3StorageClientUploadTest(unittest.TestCase):
     """Tests for S3StorageClient.upload()."""
 
+    def test_upload_uses_open_file_and_rechecks_paths(self):
+        client, s3_mock = _make_storage_client()
+        with tempfile.TemporaryDirectory(dir=os.path.realpath(tempfile.gettempdir())) as root:
+            path = os.path.join(root, 'file')
+            with open(path, 'wb') as stream:
+                stream.write(b'data')
+
+            def read_source(**kwargs):
+                self.assertEqual(kwargs['Fileobj'].read(), b'data')
+                kwargs['Callback'](4)
+
+            s3_mock.upload_fileobj.side_effect = read_source
+            self.assertEqual(client.upload(path, 'bucket', 'k').result.size, 4)
+            os.rename(path, path + '.original')
+            os.symlink('file.original', path)
+            with self.assertRaises(OSError):
+                client.upload(path, 'bucket', 'k')
+            s3_mock.upload_fileobj.assert_called_once()
+            s3_mock.upload_file.assert_not_called()
+
     def test_upload_returns_size_and_emits_progress(self):
         client, s3_mock = _make_storage_client()
 
         def fake_upload_file(**kwargs):
             kwargs['Callback'](4)
 
-        s3_mock.upload_file.side_effect = fake_upload_file
+        s3_mock.upload_fileobj.side_effect = fake_upload_file
 
         recorded: List[int] = []
         with tempfile.NamedTemporaryFile(delete=False) as tmp:
             tmp.write(b'data')
-            path = tmp.name
+            path = os.path.realpath(tmp.name)
 
         try:
             response = client.upload(
@@ -1189,12 +1209,12 @@ class S3StorageClientUploadTest(unittest.TestCase):
             kwargs['Callback'](3)
             raise RuntimeError('boom')
 
-        s3_mock.upload_file.side_effect = fake_upload_file
+        s3_mock.upload_fileobj.side_effect = fake_upload_file
 
         recorded: List[int] = []
         with tempfile.NamedTemporaryFile(delete=False) as tmp:
             tmp.write(b'data')
-            path = tmp.name
+            path = os.path.realpath(tmp.name)
 
         try:
             with self.assertRaises(RuntimeError):

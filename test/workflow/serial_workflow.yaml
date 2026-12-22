@@ -26,6 +26,7 @@ workflow:
         echo "Hello from task1 $(hostname)"
         echo "Hello from task1 $(hostname)" > {{output}}/hello1.txt
         echo "Data from task 1" > {{output}}/test_read.txt
+        ln -s test_read.txt "{{output}}/alias.txt"
       path: /tmp/run.sh
     resource: default
   - name: task2
@@ -38,6 +39,10 @@ workflow:
     - contents: |
         set -eu
         echo "Hello from task2 {{output}}"
+        if [ -e "{{input:0}}/alias.txt" ] || [ -L "{{input:0}}/alias.txt" ]; then
+            echo "Unexpected symlink output in task 1 artifacts"
+            exit 1
+        fi
         if [ ! -f "{{input:0}}/test_read.txt" ]; then
             echo "Error: {{input:0}}/test_read.txt does not exist"
             exit 1
