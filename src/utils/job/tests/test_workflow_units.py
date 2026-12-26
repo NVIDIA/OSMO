@@ -809,9 +809,12 @@ class WorkflowSpecGetNumTasksTest(unittest.TestCase):
 class TemplateSpecLoadTemplateWithVariablesTest(unittest.TestCase):
     """Jinja variable coercion and osmo token protection."""
 
-    def test_workflow_spec_size_limit_must_be_positive(self):
-        with self.assertRaises(pydantic.ValidationError):
-            connectors.WorkflowConfig(max_workflow_spec_size_bytes=0)
+    def test_workflow_spec_size_limit_must_be_a_positive_integer(self):
+        for limit in (True, False, 0, -1):
+            with self.subTest(limit=limit), self.assertRaises(pydantic.ValidationError):
+                connectors.WorkflowConfig(max_workflow_spec_size_bytes=limit)
+        config = connectors.WorkflowConfig(max_workflow_spec_size_bytes=1)
+        self.assertEqual(config.max_workflow_spec_size_bytes, 1)
 
     def test_workflow_spec_limit_counts_utf8_bytes_before_parsing(self):
         database = _mock_database()
