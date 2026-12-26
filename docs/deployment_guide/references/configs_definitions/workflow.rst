@@ -32,6 +32,11 @@ Top-Level Configuration
    read the shared ConfigMap. Remove the override before rolling back to a version
    that rejects the key. Restart the affected services after changing the configuration.
 
+   During a rolling restart, each Workflow Service replica enforces the limit it
+   loaded at startup. Wait until all replicas use the new limit before relying on
+   it. If a dry run succeeds but submission fails on size during the rollout,
+   retry the full operation after the rollout completes.
+
    The service measures the UTF-8 YAML it receives. The CLI can reformat a local file
    or add inline file contents before submission, so the request can be larger than
    the file on disk. The serialized dry-run output must also fit the limit.
