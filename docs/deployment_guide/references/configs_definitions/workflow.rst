@@ -26,6 +26,21 @@ Workflow config is used to configure workflow execution and management.
 Top-Level Configuration
 ========================
 
+.. note::
+
+   Add a ``max_workflow_spec_size_bytes`` override only after upgrading all services that
+   read the shared ConfigMap. Remove the override before rolling back to a version
+   that rejects the key. Restart the affected services after changing the configuration.
+
+   The service measures the UTF-8 YAML it receives. The CLI can reformat a local file
+   or add inline file contents before submission, so the request can be larger than
+   the file on disk. The serialized dry-run output must also fit the limit.
+
+   Unchanged resubmissions by ID and restarts read the rendered specification from
+   the internal ``workflow_log`` bucket, even if it predates or exceeds the limit.
+   Keep that storage writable only by OSMO. When a request includes label or environment
+   overrides, both the saved input and the updated specification must fit the limit.
+
 .. list-table::
    :header-rows: 1
    :widths: 25 12 43 20
