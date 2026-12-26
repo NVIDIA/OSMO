@@ -79,6 +79,11 @@ Top-Level Configuration
      - Integer
      - Maximum number of tasks allowed in a workflow.
      - ``20``
+   * - ``max_workflow_spec_size_bytes``
+     - Positive integer
+     - Maximum workflow specification size in UTF-8 bytes. The submitted file,
+       any original template and the rendered specification must each fit this limit.
+     - ``1048576`` (1 MiB)
    * - ``max_num_ports_per_task``
      - Integer
      - Maximum number of ports allowed per task to be forwarded at a time.

@@ -809,6 +809,37 @@ class WorkflowSpecGetNumTasksTest(unittest.TestCase):
 class TemplateSpecLoadTemplateWithVariablesTest(unittest.TestCase):
     """Jinja variable coercion and osmo token protection."""
 
+    def test_workflow_spec_size_limit_must_be_positive(self):
+        with self.assertRaises(pydantic.ValidationError):
+            connectors.WorkflowConfig(max_workflow_spec_size_bytes=0)
+
+    def test_workflow_spec_limit_counts_utf8_bytes_before_parsing(self):
+        database = _mock_database()
+        database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 4
+        with mock.patch.object(connectors.PostgresConnector, 'get_instance',
+                               return_value=database), \
+             mock.patch.object(workflow.workflow_utils, 'parse_workflow_spec') as parse:
+            for spec in (workflow.TemplateSpec(file='abcé'),
+                         workflow.TemplateSpec(file='ok', uploaded_templated_spec='12345')):
+                with self.subTest(spec=spec), self.assertRaisesRegex(
+                        osmo_errors.OSMOUsageError, '4 bytes'):
+                    spec.load_template_with_variables()
+            parse.assert_not_called()
+
+    def test_workflow_spec_limit_includes_rendered_output(self):
+        database = _mock_database()
+        database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 4
+        with mock.patch.object(connectors.PostgresConnector, 'get_instance',
+                               return_value=database), \
+             mock.patch.object(workflow.workflow_utils, 'parse_workflow_spec',
+                               return_value=('text', None)), \
+             mock.patch.object(workflow.jinja_sandbox, 'sandboxed_jinja_substitute',
+                               side_effect=['abé', 'abcé']):
+            spec = workflow.TemplateSpec(file='abé', uploaded_templated_spec='abc')
+            self.assertEqual(spec.load_template_with_variables(), 'abé')
+            with self.assertRaisesRegex(osmo_errors.OSMOUsageError, '4 bytes'):
+                spec.load_template_with_variables()
+
     def _render(self, spec: workflow.TemplateSpec, file_text: str = 'workflow: {}',
                 default_values: dict | None = None) -> mock.Mock:
         with mock.patch('src.utils.job.workflow.workflow_utils.parse_workflow_spec',

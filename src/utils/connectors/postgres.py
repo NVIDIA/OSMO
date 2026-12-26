@@ -3101,6 +3101,7 @@ class WorkflowConfig(DynamicConfig):
     labels_config: LabelsConfig = LabelsConfig()
 
     max_num_tasks: int = 20
+    max_workflow_spec_size_bytes: int = pydantic.Field(1024 * 1024, gt=0)
     max_num_ports_per_task: int = 30  # Isaac Sim Streaming Client needs 27 ports
     max_retry_per_task: int = 0
     max_retry_per_job: int = 5
