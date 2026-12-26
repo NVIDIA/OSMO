@@ -196,6 +196,7 @@ class TestSubmitWorkflow(unittest.TestCase):
         submit_info.name = 'wf-name'
         submit_info.construct_workflow_dict.return_value = {'workflow': {'name': 'wf-name'}}
         context = mock.Mock()
+        context.database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 1024
 
         with mock.patch.object(workflow_service.objects, 'WorkflowSubmitInfo',
                                return_value=submit_info), \
@@ -258,12 +259,14 @@ class TestSubmitWorkflow(unittest.TestCase):
         workflow_spec = mock.Mock()
         workflow_spec.groups = []
         workflow_spec.tasks = [task_a]
+        workflow_spec.model_dump.return_value = {'tasks': [{'name': 'task-a'}]}
         workflow_spec.get_num_tasks.return_value = 1
         submit_info.construct_workflow_spec_from_dict.return_value = workflow_spec
         rendered_spec = mock.Mock()
         rendered_spec.get_num_tasks.return_value = 1
         workflow_spec.parse.return_value = rendered_spec
         workflow_config = mock.Mock()
+        workflow_config.max_workflow_spec_size_bytes = 1024
         workflow_config.max_num_tasks = 100
         workflow_config.user_workflow_limits.max_num_workflows = 0
         workflow_config.user_workflow_limits.max_num_tasks = 0
@@ -284,6 +287,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                 pool_name='p-1',
                 template_spec=template_spec,
                 env_vars=['FOO=bar'],
+                label_overrides=[],
                 roles_header=None)
 
         self.assertEqual(response.name, 'wf-name')
@@ -319,6 +323,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                     pool_name='p-1',
                     template_spec=template_spec,
                     env_vars=[],
+                    label_overrides=[],
                     roles_header=None)
 
         self.assertIn('more than 100 tasks', ctx.exception.message)
@@ -357,6 +362,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                 template_spec=template_spec,
                 validation_only=True,
                 env_vars=[],
+                label_overrides=[],
                 roles_header=None)
 
         self.assertEqual(response.name, 'wf-name')
@@ -406,6 +412,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                     pool_name='p-1',
                     template_spec=template_spec,
                     env_vars=[],
+                    label_overrides=[],
                     roles_header=None)
 
         self.assertIn('more than 5 ongoing workflows', ctx.exception.message)
@@ -447,6 +454,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                     pool_name='p-1',
                     template_spec=template_spec,
                     env_vars=[],
+                    label_overrides=[],
                     roles_header=None)
 
         self.assertIn('more than 10 ongoing tasks', ctx.exception.message)
@@ -466,11 +474,13 @@ class TestSubmitWorkflow(unittest.TestCase):
         workflow_spec = mock.Mock()
         workflow_spec.groups = [group_1]
         workflow_spec.tasks = []
+        workflow_spec.model_dump.return_value = {'groups': [{'name': 'group-1'}]}
         submit_info.construct_workflow_spec_from_dict.return_value = workflow_spec
         rendered_spec = mock.Mock()
         rendered_spec.get_num_tasks.return_value = 2
         workflow_spec.parse.return_value = rendered_spec
         workflow_config = mock.Mock()
+        workflow_config.max_workflow_spec_size_bytes = 1024
         workflow_config.max_num_tasks = 100
         workflow_config.user_workflow_limits.max_num_workflows = 0
         workflow_config.user_workflow_limits.max_num_tasks = 0
@@ -491,6 +501,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                 pool_name='p-1',
                 template_spec=template_spec,
                 env_vars=['A=1', 'B=2'],
+                label_overrides=[],
                 roles_header=None)
 
         self.assertEqual(task_a.environment, {'A': '1', 'B': '2'})
@@ -501,7 +512,8 @@ class TestSubmitWorkflow(unittest.TestCase):
         submit_info.name = 'wf-name'
         submit_info.construct_workflow_dict.return_value = {'workflow': {'name': 'wf-name'}}
         context = mock.Mock()
-        source_workflow = mock.Mock(labels={'team': 'database'})
+        context.database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 1024
+        source_workflow = mock.Mock(workflow_id='canonical-1', labels={'team': 'database'})
 
         with mock.patch.object(workflow_service.objects, 'WorkflowSubmitInfo',
                                return_value=submit_info), \
@@ -517,9 +529,7 @@ class TestSubmitWorkflow(unittest.TestCase):
                                return_value=iter(['w:', 'orkflow'])) as dl, \
              mock.patch.object(workflow_service.helpers,
                                'gather_stream_content',
-                               return_value='workflow:\n  name: wf-name') as gather, \
-             mock.patch.object(workflow_service.workflow, 'TemplateSpec') as ts_cls:
-            ts_cls.return_value = mock.Mock()
+                               return_value='workflow:\n  name: wf-name') as gather:
             workflow_service.submit_workflow(
                 pool_name='p-1',
                 workflow_id='parent-wf',
@@ -528,15 +538,137 @@ class TestSubmitWorkflow(unittest.TestCase):
                 label_overrides=['team=alpha'],
                 roles_header=None)
 
-        dl.assert_called_once_with('parent-wf')
+        dl.assert_called_once_with('canonical-1')
         fetch_workflow.assert_called_once_with(
             context.database, 'parent-wf', fetch_groups=False)
         gather.assert_called_once()
-        ts_cls.assert_called_once()
         submit_info.construct_workflow_dict.assert_called_once_with(
-            ts_cls.return_value,
+            objects.StoredWorkflowSpec('workflow:\n  name: wf-name'),
             label_overrides=['team=alpha'],
             canonical_labels={'team': 'database'})
+
+
+class TestWorkflowSpecSize(unittest.TestCase):
+    """Exercise the real YAML and model boundaries before resource allocation."""
+
+    saved = (
+        'version: 2\n'
+        'workflow:\n'
+        '  name: example\n'
+        '  tasks:\n'
+        '  - name: worker\n'
+        '    image: ubuntu\n'
+        '    command: [echo, "{{ literal }}"]\n'
+    )
+
+    def setUp(self):
+        self.config = workflow_service.connectors.WorkflowConfig(max_workflow_spec_size_bytes=64)
+        database = mock.Mock()
+        database.get_workflow_configs.return_value = self.config
+        context = objects.WorkflowServiceContext.model_construct(
+            database=database, config=mock.Mock())
+        parent = SimpleNamespace(
+            workflow_id='example-1', status=job_workflow.WorkflowStatus.FAILED,
+            priority='NORMAL', labels={'team': 'database'},
+            groups=[SimpleNamespace(name='worker', tasks=[], status=task.TaskGroupStatus.FAILED)])
+        self.enterContext(mock.patch.object(objects.WorkflowServiceContext, 'get',
+                                            return_value=context))
+        self.enterContext(mock.patch.object(workflow_service.connectors.PostgresConnector,
+                                            'get_instance', return_value=database))
+        self.enterContext(mock.patch.object(workflow_service.connectors.Pool,
+                                            'fetch_from_configmap',
+                                            return_value=SimpleNamespace(backend='backend')))
+        self.enterContext(mock.patch.object(workflow_service.connectors, 'parse_username',
+                                            return_value='user'))
+        self.enterContext(mock.patch.object(job_workflow.Workflow, 'fetch_from_db',
+                                            return_value=parent))
+        self.download = self.enterContext(mock.patch.object(
+            workflow_service, 'download_workflow_spec', return_value=[self.saved]))
+        self.parse = self.enterContext(mock.patch.object(
+            job_workflow.WorkflowSpec, 'parse', autospec=True))
+        self.parse.return_value.get_num_tasks.return_value = 1
+        self.validate = self.enterContext(mock.patch.object(
+            objects.WorkflowSubmitInfo, 'validate_workflow_spec', return_value=[]))
+        self.enqueue = self.enterContext(mock.patch.object(
+            objects.WorkflowSubmitInfo, 'send_submit_workflow_to_queue'))
+
+    def test_oversized_saved_spec_can_be_resubmitted_and_restarted(self):
+        with mock.patch.object(job_workflow.TemplateSpec, 'load_template_with_variables') as render:
+            workflow_service.submit_workflow(
+                pool_name='pool', workflow_id='example-1', env_vars=[], label_overrides=[],
+                user_header=None, roles_header=None)
+            workflow_service.restart_workflow(
+                pool_name='pool', workflow_id='example-1', user_header=None, roles_header=None)
+        render.assert_not_called()
+        self.assertEqual(self.validate.call_count, 2)
+        self.assertEqual(self.enqueue.call_count, 2)
+        for call in self.parse.call_args_list:
+            spec = call.args[0]
+            self.assertEqual(spec.labels, {'team': 'database'})
+            self.assertEqual(spec.tasks[0].command, ['echo', '{{ literal }}'])
+
+    def test_same_yaml_from_client_is_size_checked(self):
+        with self.assertRaisesRegex(osmo_errors.OSMOUsageError, 'submitted YAML'):
+            workflow_service.submit_workflow(
+                pool_name='pool', template_spec=job_workflow.TemplateSpec(file=self.saved),
+                validation_only=True, env_vars=[], label_overrides=[], roles_header=None)
+        self.parse.assert_not_called()
+
+    def test_normalization_can_grow_the_saved_file_past_the_submission_limit(self):
+        compact = ('workflow: {name: example, tasks: '
+                   '[{name: worker, image: ubuntu, command: [echo]}]}')
+        self.config.max_workflow_spec_size_bytes = len(compact)
+        with mock.patch.object(job_workflow.jinja_sandbox, 'sandboxed_jinja_substitute',
+                               return_value=compact):
+            workflow_service.submit_workflow(
+                pool_name='pool', template_spec=job_workflow.TemplateSpec(file=compact),
+                env_vars=[], label_overrides=[], roles_header=None)
+        info = objects.WorkflowSubmitInfo.model_construct(
+            user='user', context=objects.WorkflowServiceContext.get())
+        spec = self.parse.call_args.args[0].model_dump(mode='json', exclude_defaults=True)
+        with mock.patch.object(objects.jobs, 'UploadWorkflowFiles') as upload:
+            info.send_workflow_spec_to_queue('example-1', {'version': 2, 'workflow': spec})
+        saved = upload.call_args.kwargs['files'][0].content
+        self.assertGreater(len(saved), len(compact))
+        self.download.return_value = [saved]
+        workflow_service.submit_workflow(
+            pool_name='pool', workflow_id='example-1', env_vars=[], label_overrides=[],
+            roles_header=None)
+        self.assertEqual(self.enqueue.call_count, 2)
+
+    def test_overrides_require_input_and_updated_spec_to_fit(self):
+        for env, labels in [(['VALUE=' + 'x' * 96], []), ([], ['team=' + 'x' * 50])]:
+            for limit, reason in [(64, 'before overrides'), (len(self.saved), 'with overrides')]:
+                self.config.max_workflow_spec_size_bytes = limit
+                with self.subTest(limit=limit, env=env, labels=labels), self.assertRaisesRegex(
+                        osmo_errors.OSMOUsageError, reason):
+                    workflow_service.submit_workflow(
+                        pool_name='pool', workflow_id='example-1', env_vars=env,
+                        label_overrides=labels, roles_header=None)
+        self.parse.assert_not_called()
+
+    def test_small_overrides_update_saved_spec_without_rendering_it_again(self):
+        self.config.max_workflow_spec_size_bytes = 1024
+        workflow_service.submit_workflow(
+            pool_name='pool', workflow_id='example-1', env_vars=['X=updated'],
+            label_overrides=['team=updated'], roles_header=None)
+        spec = self.parse.call_args.args[0]
+        self.assertEqual(spec.labels, {'team': 'updated'})
+        self.assertEqual(spec.tasks[0].environment, {'X': 'updated'})
+        self.assertEqual(spec.tasks[0].command, ['echo', '{{ literal }}'])
+        self.enqueue.assert_called_once()
+
+    def test_dry_run_checks_serialized_size(self):
+        text = ('workflow: {name: example, tasks: '
+                '[{name: worker, image: ubuntu, command: [echo, "éééé"]}]}')
+        self.config.max_workflow_spec_size_bytes = len(text.encode('utf-8'))
+        with mock.patch.object(job_workflow.jinja_sandbox, 'sandboxed_jinja_substitute',
+                               return_value=text), self.assertRaisesRegex(
+                                   osmo_errors.OSMOUsageError, 'serialized dry-run YAML'):
+            workflow_service.submit_workflow(
+                pool_name='pool', template_spec=job_workflow.TemplateSpec(file=text),
+                dry_run=True, env_vars=[], label_overrides=[], roles_header=None)
+        self.enqueue.assert_not_called()
 
 
 class TestRestartWorkflow(unittest.TestCase):

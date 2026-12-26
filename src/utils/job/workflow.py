@@ -775,6 +775,14 @@ class VersionedWorkflowSpec(pydantic.BaseModel, extra='forbid'):
         return coerced
 
 
+def check_workflow_spec_size(spec: str, limit: int, representation: str) -> None:
+    """Check the UTF-8 size without allocating a copy if even the character count is too high."""
+    if len(spec) > limit or len(spec.encode('utf-8')) > limit:
+        raise osmo_errors.OSMOUsageError(
+            f'Workflow spec exceeds the maximum size of {limit} bytes '
+            f'({representation}, UTF-8).')
+
+
 class TemplateSpec(pydantic.BaseModel, extra='forbid'):
     """ Template Spec. """
     file: str
@@ -797,6 +805,12 @@ class TemplateSpec(pydantic.BaseModel, extra='forbid'):
         Returns:
             str: yaml file
         """
+        workflow_config = connectors.PostgresConnector.get_instance().get_workflow_configs()
+        limit = workflow_config.max_workflow_spec_size_bytes
+        check_workflow_spec_size(self.file, limit, 'submitted YAML after client serialization')
+        if self.uploaded_templated_spec is not None:
+            check_workflow_spec_size(self.uploaded_templated_spec, limit, 'original template')
+
         try:
             file_text, default_values = workflow_utils.parse_workflow_spec(self.file)
             template_data: Dict[str, Any] = {}
@@ -836,15 +850,13 @@ class TemplateSpec(pydantic.BaseModel, extra='forbid'):
                 template_data[hash_str] = '{{' + field + '}}'
                 file_text = file_text.replace('{{' + field + '}}', '{{' + str(hash_str) + '}}')
 
-            postgres = connectors.PostgresConnector.get_instance()
-            workflow_config = postgres.get_workflow_configs()
-
             updated_workflow = jinja_sandbox.sandboxed_jinja_substitute(
                 file_text,
                 template_data,
                 workflow_config.user_workflow_limits.jinja_sandbox_workers,
                 workflow_config.user_workflow_limits.jinja_sandbox_max_time,
                 workflow_config.user_workflow_limits.jinja_sandbox_memory_limit)
+            check_workflow_spec_size(updated_workflow, limit, 'rendered YAML')
             return updated_workflow
         except (jinja_sandbox.exceptions.TemplateError, TypeError) as jinja_error:
             raise osmo_errors.OSMOUsageError(f'Jinja Template Error: {jinja_error}')
