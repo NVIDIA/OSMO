@@ -3120,6 +3120,15 @@ class WorkflowConfig(DynamicConfig):
 
     task_heartbeat_frequency: str = '10m'
 
+    @pydantic.field_validator('max_workflow_spec_size_bytes', mode='before')
+    @classmethod
+    def _parse_stored_spec_limit(cls, value: Any, info: pydantic.ValidationInfo) -> Any:
+        # DynamicConfig.serialize stores top-level integers as decimal strings.
+        if (info.context and info.context.get('_from_db') and
+                isinstance(value, str) and value.isascii() and value.isdecimal()):
+            return int(value)
+        return value
+
     def get_type(self) -> ConfigType:
         """ Returns what ConfigType applies to this Dynamic Config """
         return ConfigType.WORKFLOW

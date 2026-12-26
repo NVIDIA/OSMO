@@ -816,6 +816,20 @@ class TemplateSpecLoadTemplateWithVariablesTest(unittest.TestCase):
         config = connectors.WorkflowConfig(max_workflow_spec_size_bytes=1)
         self.assertEqual(config.max_workflow_spec_size_bytes, 1)
 
+    def test_workflow_spec_limit_round_trips_through_storage(self):
+        database = _mock_database()
+        key = 'max_workflow_spec_size_bytes'
+        config = connectors.WorkflowConfig(max_workflow_spec_size_bytes=2048)
+        stored = config.serialize(database)
+        self.assertEqual(stored[key], '2048')
+        restored = connectors.WorkflowConfig.deserialize(stored, database)
+        self.assertEqual(restored.max_workflow_spec_size_bytes, 2048)
+        with self.assertRaises(pydantic.ValidationError):
+            connectors.WorkflowConfig.model_validate({key: '2048'})
+        for value in ('0', '-1', '1.5', 'true', True, False):
+            with self.subTest(value=value), self.assertRaises(pydantic.ValidationError):
+                connectors.WorkflowConfig.deserialize({key: value}, database)
+
     def test_workflow_spec_limit_counts_utf8_bytes_before_parsing(self):
         database = _mock_database()
         database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 4
