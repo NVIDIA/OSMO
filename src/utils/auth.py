@@ -23,6 +23,7 @@ import uuid
 import time
 
 import pydantic
+from cryptography.hazmat.primitives import serialization
 from jwcrypto import jwk  # type: ignore
 from jwcrypto.common import JWException  # type: ignore
 import jwt  # type: ignore
@@ -32,6 +33,24 @@ from src.lib.utils import common, osmo_errors
 
 # The default length of time a token should be valid for. Defaults to 20 days
 DEFAULT_LENGTH = 20 * 24 * 60 * 60
+
+# Loaded RSA signing keys, keyed by the SHA-256 of the private JWK. Config objects are rebuilt
+# from the ConfigMap snapshot on every get_service_configs() call, so a cache on the key-pair
+# instance never hits. Keying by key material means a rotated key is loaded on first use.
+_SIGNING_KEY_CACHE: Dict[bytes, Any] = {}
+_SIGNING_KEY_CACHE_SIZE = 8
+
+
+def _load_signing_key(private_jwk: str) -> Any:
+    digest = hashlib.sha256(private_jwk.encode()).digest()
+    key = _SIGNING_KEY_CACHE.get(digest)
+    if key is None:
+        pem = jwk.JWK.from_json(private_jwk).export_to_pem(private_key=True, password=None)
+        key = serialization.load_pem_private_key(pem, password=None)
+        if len(_SIGNING_KEY_CACHE) >= _SIGNING_KEY_CACHE_SIZE:
+            _SIGNING_KEY_CACHE.clear()
+        _SIGNING_KEY_CACHE[digest] = key
+    return key
 
 
 class AsymmetricKeyPair(pydantic.BaseModel):
@@ -52,17 +71,9 @@ class AsymmetricKeyPair(pydantic.BaseModel):
         # TODO: Properly validate the private/public key match
         return self
 
-    def _get_cached_pem_key(self) -> bytes:
-        cached = self.__dict__.get('_pem_key_cache')
-        if cached is None:
-            cached = jwk.JWK.from_json(
-                self.private_key.get_secret_value()
-            ).export_to_pem(private_key=True, password=None)
-            self.__dict__['_pem_key_cache'] = cached
-        return cached
-
     def create_jwt(self, claims: Dict[str, Any]) -> str:
-        return jwt.encode(claims, key=self._get_cached_pem_key(), algorithm='RS256')
+        return jwt.encode(claims, key=_load_signing_key(self.private_key.get_secret_value()),
+                          algorithm='RS256')
 
 
 class LoginInfo(pydantic.BaseModel):
