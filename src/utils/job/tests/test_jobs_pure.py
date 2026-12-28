@@ -1378,7 +1378,8 @@ class CreateGroupPrepareExecuteTest(unittest.TestCase):
         with mock.patch.object(task.TaskGroup, 'fetch_from_db', return_value=group), \
              mock.patch.object(connectors, 'BackendConfigCache',
                                return_value=mock.Mock()), \
-             mock.patch.object(wf_module.Workflow, 'fetch_from_db', return_value=wf), \
+             mock.patch.object(wf_module.Workflow, 'fetch_from_db', return_value=wf) \
+                 as mock_fetch_workflow, \
              mock.patch.object(jobs, 'redact_pod_spec_env',
                                side_effect=lambda x: x), \
              mock.patch.object(jobs.UploadWorkflowFiles, 'send_job_to_queue') \
@@ -1392,6 +1393,9 @@ class CreateGroupPrepareExecuteTest(unittest.TestCase):
             wf.labels,
             group.get_kb_specs.call_args.kwargs['workflow_labels'],
         )
+        # Only the workflow row is needed, not every group and task of the workflow.
+        mock_fetch_workflow.assert_called_once()
+        self.assertIs(mock_fetch_workflow.call_args.kwargs.get('fetch_groups'), False)
 
 
 class UpdateGroupUpdateAllTasksTest(unittest.TestCase):
