@@ -21,6 +21,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from jwcrypto import jwk, jws, jwt
 
@@ -134,12 +135,16 @@ class TestAuth(unittest.TestCase):
         auth._SIGNING_KEY_CACHE.clear()
         service_auth = auth.AuthenticationConfig.generate_default()
         payload = service_auth.canonical_json(include_login_info=False)
+        load = auth.serialization.load_pem_private_key
         # Each call builds new config objects, as get_service_configs() does.
-        for _ in range(3):
-            rebuilt = auth.AuthenticationConfig.model_validate_json(payload)
-            token = rebuilt.create_idtoken_jwt(2**31, 'user', ['osmo-user'])
-            jwt.JWT.from_jose_token(token).validate(
-                jwk.JWK.from_json(service_auth.get_current_key().public_key))
+        with mock.patch.object(auth.serialization, 'load_pem_private_key',
+                               side_effect=load) as load_key:
+            for _ in range(3):
+                rebuilt = auth.AuthenticationConfig.model_validate_json(payload)
+                token = rebuilt.create_idtoken_jwt(2**31, 'user', ['osmo-user'])
+                jwt.JWT.from_jose_token(token).validate(
+                    jwk.JWK.from_json(service_auth.get_current_key().public_key))
+        self.assertEqual(load_key.call_count, 1)
         self.assertEqual(len(auth._SIGNING_KEY_CACHE), 1)
 
     def test_rotated_active_key_signs_new_tokens(self):
