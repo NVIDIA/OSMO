@@ -159,6 +159,7 @@ jobs:
           # Scenario set narrowed for PR-gate cost: smoke (api-checks +
           # websocket-checks, ~5s) covers service+router+logger HTTP/WS;
           # templates + mount-validation reject invalid workflow submissions.
+          # serial-workflow verifies artifact transfer and symlink exclusion.
           # workflow-labels exercises the label policy gate
           # (off/warn/enforce), label-syntax validation, list filters, and a
           # labeled round-trip through the API. MCP smoke covers discovery,
@@ -194,14 +195,16 @@ jobs:
               --env kind --tags kind \
               --target-pattern //test/smoke/... \
               --target-pattern //test/scenarios:templates,//test/scenarios:mount-validation,//test/scenarios:workflow-labels,//test/scenarios:mcp-workflow \
+              --target-pattern //test/scenarios:serial-workflow \
               --jobs 1 \
               --build-local --use-local-registry \
               --keep --keep-on-failure \
               --output-json "${GITHUB_WORKSPACE}/kind-smoke-result.json"
-          # Fail if either required MCP target is absent, skipped, or failed.
+          # Fail if a required target is absent, skipped, or failed.
           jq -e '
             .results as $results |
-            ["//test/smoke:mcp-kind", "//test/scenarios:mcp-workflow"] |
+            ["//test/smoke:mcp-kind", "//test/scenarios:mcp-workflow",
+             "//test/scenarios:serial-workflow"] |
             all(.[]; . as $target |
               [$results[] | select(.target == $target)] as $matches |
               ($matches | length) > 0 and

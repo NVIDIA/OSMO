@@ -791,6 +791,20 @@ class AzureBlobStorageClientListObjectsTest(unittest.TestCase):
 class AzureBlobStorageClientUploadTest(unittest.TestCase):
     """Tests for AzureBlobStorageClient.upload()."""
 
+    def test_upload_rejects_symlink(self):
+        client, azure_mock = _build_client()
+        with tempfile.TemporaryDirectory(dir=os.path.realpath(tempfile.gettempdir())) as root:
+            with open(os.path.join(root, 'regular'), 'wb') as stream:
+                stream.write(b'data')
+            client.upload(os.path.join(root, 'regular'), 'bucket', 'k')
+            azure_mock.get_blob_client.return_value.upload_blob.assert_called_once()
+            azure_mock.reset_mock()
+            path = os.path.join(root, 'alias')
+            os.symlink('regular', path)
+            with self.assertRaises(OSError):
+                client.upload(path, 'bucket', 'k')
+            azure_mock.get_blob_client.return_value.upload_blob.assert_not_called()
+
     def test_upload_streams_file_and_returns_size(self):
         client, azure_mock = _build_client()
         blob_client = mock.Mock(spec=blob.BlobClient)
@@ -798,7 +812,7 @@ class AzureBlobStorageClientUploadTest(unittest.TestCase):
 
         with tempfile.NamedTemporaryFile(mode='wb', delete=False) as fp:
             fp.write(b'1234')
-            path = fp.name
+            path = os.path.realpath(fp.name)
 
         try:
             recorded: list[int] = []
@@ -825,7 +839,7 @@ class AzureBlobStorageClientUploadTest(unittest.TestCase):
 
         with tempfile.NamedTemporaryFile(mode='wb', delete=False) as fp:
             fp.write(b'12345')
-            path = fp.name
+            path = os.path.realpath(fp.name)
 
         recorded: list[int] = []
 

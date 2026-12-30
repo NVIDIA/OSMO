@@ -28,7 +28,7 @@ from typing_extensions import override
 import pydantic
 
 from . import common
-from .core import client, executor, provider, progress
+from .core import client, executor, provider, progress, upload_source
 from ...utils import common as utils_common, osmo_errors
 
 
@@ -286,7 +286,9 @@ def upload_worker(
         checksum = upload_input.checksum
         if upload_input.check_checksum and not upload_input.checksum:
             try:
-                checksum = utils_common.etag_checksum(upload_input.source)
+                checksum = utils_common.etag_checksum(
+                    upload_input.source, opener=upload_source.opener,
+                )
             except (FileNotFoundError, PermissionError) as err:
                 raise UploadWorkerError(
                     f'{upload_input.source}: Unable to read file to calculate checksum: {err}'
@@ -372,7 +374,6 @@ def _upload_worker_input_generator(
             has_asterisk=has_asterisk,
             regex_pattern=regex_check,
         )
-        source_is_dir = os.path.isdir(local_path)
 
         while True:
             try:
@@ -382,7 +383,7 @@ def _upload_worker_input_generator(
                     # Destination name remapping
                     local_file_rel_path = common.remap_destination_name(
                         local_file_result.rel_path,
-                        source_is_dir,
+                        local_file_result.abs_path != local_path,
                         remote_path.name,
                     )
                 else:
