@@ -804,7 +804,7 @@ def collect_fs_objects(local_path: str, regex: str = '') -> List[str]:
     return objs
 
 
-def etag_checksum(filename, chunk_size=CHUNK_SIZE):
+def etag_checksum(filename, chunk_size=CHUNK_SIZE, *, opener=None):
     """
     Calculate S3 Checksum (Double md5) Checksum of file
     Args:
@@ -815,7 +815,7 @@ def etag_checksum(filename, chunk_size=CHUNK_SIZE):
     """
     md5s = []
 
-    with open(filename, 'rb') as fp:
+    with open(filename, 'rb', opener=opener) as fp:
         while True:
             data = fp.read(chunk_size)
             if not data:
