@@ -21,17 +21,16 @@
 Port-Forward
 ============
 
-You can port-forward from a running task in the workflow through the CLI or the browser.
+Forward a port from a running task to access its service on your computer.
 
 CLI
 ===
 
-Forward ports from a running task of your workflow to your local host or browser using ``port-forward`` command.
+Use the ``osmo workflow port-forward`` command to forward ports from a running task to your computer.
 For detailed CLI options, see :ref:`osmo workflow port-forward <cli_reference_workflow_port_forward>`.
 
-If your workflow is hosting a **web application** that listens on a **single** port, you can go to the URL provided after running port forwarding to view
-the application through your web browser. If your workflow is hosting a more complex service like Isaac Sim, you can
-need to use the a corresponding local client to access the service.
+For a web application, open the local URL printed by the command in your browser.
+Other services, such as Isaac Sim, may require a dedicated client on your computer.
 
 .. dropdown:: Example
     :color: primary
@@ -46,24 +45,21 @@ need to use the a corresponding local client to access the service.
     To stop the port forwarding, simply hit :kbd:`Ctrl+C` in the port-forwarding terminal.
 
 
-Browser
-=======
+Open a forwarded service in your browser
+========================================
 
-Forwarding a port through the browser is useful when your task has a web service running that
-listens on a single port and serves http traffic, such as a
+Use the CLI to forward the HTTP port of a running service such as a
 `Jupyter Notebook <https://github.com/NVIDIA/OSMO/tree/main/cookbook/integration_and_tools/jupyterlab>`_,
 a `VSCode Server <https://github.com/NVIDIA/OSMO/tree/main/cookbook/integration_and_tools/vscode>`_
-or a `Ray dashboard <https://github.com/NVIDIA/OSMO/tree/main/cookbook/integration_and_tools/ray>`_ .
+or a `Ray dashboard <https://github.com/NVIDIA/OSMO/tree/main/cookbook/integration_and_tools/ray>`_.
 
-You can forward a port from **a running workflow task** in the browser using the ``Port Forward``
-option in the ``Task Details`` menu for that task. You may select the task, enter the port number
-and click on ``Start`` to forward the port. The port number should be the port of the web service running in the task.
+Open the workflow and select the task that hosts the web service.
+Check that its status is **Running** and note the workflow and task names in the panel.
 
-.. note::
+.. image:: task_shell.png
+  :width: 100%
+  :alt: Selected running task with the workflow and task names above the status
 
-  The browser port-forward feature **may** be disabled by administrators.
-  In such case you will not see the option to forward ports for a running task.
-
-.. image:: port_forward.gif
-  :width: 800
-  :alt: Browser Port-Forward
+Use those names in the CLI command above, with the port that the service listens on.
+Open the local URL printed by the command in your browser. Keep the command running
+while you use the service.

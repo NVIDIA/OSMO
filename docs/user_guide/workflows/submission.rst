@@ -55,14 +55,13 @@ The Web UI provides the fastest way to submit and monitor workflows with an intu
 * ✅ Your workflow doesn't require local files from your machine
 * ✅ You prefer point-and-click interactions
 
-1. Navigate to the OSMO web interface in your browser
-2. Click **"Submit Workflow"** or the **+** button
-3. Paste your workflow YAML definition or upload a workflow file
-4. Configure any parameters or select a compute pool
-5. Click **Submit**
+1. Select **Submit workflow** (the **+** button in the top bar).
+2. Drop the workflow YAML file into the panel, or select **Start with blank editor** and paste the YAML.
+3. Choose a **Target Pool** and review the **Priority Level**.
+4. Select **Preview** to review the workflow, then **Submit**.
 
-.. image:: ../tutorials/hello_world/ui_hello_world.gif
-  :alt: Submitting a workflow via Web UI
+.. image:: ../tutorials/hello_world/ui_hello_world.png
+  :alt: Hello World YAML in the editor with a target pool and normal priority selected
   :align: center
   :width: 100%
 

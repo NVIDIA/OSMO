@@ -171,11 +171,12 @@ How to determine the resource usage of a workflow?
 
 Follow the ``grafana_url`` for your workflow fetched using the :ref:`cli_reference_workflow_query` CLI to determine the resource usage of your workflows.
 
-Alternately, you can click on the ``Resource Usage`` button in the UI on the detailed workflow information page.
+In the web UI, select a task and open **Overview**. If your deployment provides a
+metrics dashboard, scroll to **Links** and select **Grafana**.
 
 .. image:: workflow_ui_resource_usage.png
-  :width: 1200
-  :alt: Alternative text
+  :width: 100%
+  :alt: Grafana link under Links in the task Overview
   :align: center
 
 Grafana dashboard displays resource usage metrics for CPU, memory, and GPU for your workflow.

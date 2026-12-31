@@ -117,11 +117,9 @@ You can send a command to all running tasks in a group by using the ``--group`` 
 Browser
 =======
 
-You can exec into **running workflow tasks** in the browser by clicking on the task name from
-the **workflow details page** to see the actions menu and selecting the ``Shell`` option.
-Switch between tasks using the handy ``dropdown menu`` at the top of the shell.
-Search inside the shell using ``Ctrl+F`` (``Cmd+F`` on Mac).
+Open the workflow and select a running task in the graph or the **Tasks** tab.
+Select **Shell** in the task panel to open an interactive session.
 
-.. image:: exec.gif
-  :width: 800
-  :alt: Image of the Exec Shell
+.. image:: task_shell.png
+  :width: 100%
+  :alt: Running task with the Shell tab next to Overview

@@ -102,50 +102,33 @@ When troubleshooting NCCL errors in OSMO, start by gathering information about y
 
 **1. Understand Your Task Status and Exit Code**
 
-Check the workflow dashboard and identify which tasks failed:
-
-* The number on the right corner of the task name shows the retry id of the task.
-  If it is greater than 0, it means the task has been rescheduled on a new node.
-* If your tasks take more than one page, you can click the column name (e.g. ``Status`` or ``Exit Code``) to sort the tasks by the column value.
-* Click a certain exit code to see what it stands for.
-* Hover your cursor over a failed status to see the failure reason.
-* You can click the task name to see more details about the task.
-* You can click the node name to check the latest status of that node.
+Open **Tasks** in the workflow panel and compare **Status**, **Exit Code** and
+**Retry** across attempts. Select a task name to inspect its timeline and node.
 
 .. image:: ./nccl/workflow_overview.png
    :alt: Task Status and Exit Code Example
    :align: center
    :width: 100%
 
-**2. Access Task Logs and Error Logs**
+**2. Check the logs**
 
-You can check individual task logs and error logs to see the specific error messages.
-By default, we show the latest 1000 lines, change it to see more logs.
+Open **Logs** in the workflow panel to search across tasks. Look for the first
+error and note the task name and timestamp. Select that task and open its **Logs**
+tab to narrow the search.
 
-.. list-table::
-   :widths: 50 50
-   :header-rows: 0
+.. image:: ./nccl/workflow_logs.png
+   :alt: Workflow log search and timestamped messages with task names
+   :align: center
+   :width: 100%
 
-   * - .. image:: ./nccl/task_logs_1.png
-          :alt: Task Logs Example
-          :align: center
-          :width: 100%
-     - .. image:: ./nccl/task_logs_2.png
-          :alt: Logs Line Example
-          :align: center
-          :width: 100%
+**3. Monitor resource usage**
 
-**3. Monitor Resource Usage Dashboard**
+If Grafana is configured, select the task and open **Overview**. Under **Links**,
+select **Grafana**. Compare CPU, memory and GPU usage around the first error.
+Look for spikes, memory growth or node conditions that could explain a timeout.
 
-OSMO provides a resource usage dashboard under the ``Workflow Details`` panel.
-Resource usage dashboard will show you how your usage on CPU, Memory and GPU during the workflow execution.
-
-Look for any abnormal patterns that may cause NCCL timeout (e.g., spikes, leaks, etc.).
-Pay attention to the ``GPU and other Node Conditions`` panel,
-it indicates whether a hardware issue is detected on any node.
-
-.. image:: ./nccl/resource_usage.png
-   :alt: Resource Usage Dashboard Example
+.. image:: ../faq/workflow_ui_resource_usage.png
+   :alt: Link to Grafana in the task Overview
    :align: center
    :width: 100%
 
