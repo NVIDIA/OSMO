@@ -41,6 +41,24 @@ class _OpenHow(ctypes.Structure):
                 ('resolve', ctypes.c_uint64)]
 
 
+def _open_at(path: str, flags: int) -> int:
+    """Open one component at a time on Linux kernels without openat2."""
+    directory_flags = os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW
+    *parents, name = path.split('/')
+    directory = os.open('/' if path.startswith('/') else '.', directory_flags)
+    try:
+        for part in parents:
+            if part and part != '.':
+                child = os.open(part, directory_flags, dir_fd=directory)
+                os.close(directory)
+                directory = child
+        if path and not name:
+            name = '.'
+        return os.open(name, flags | os.O_NOFOLLOW, dir_fd=directory)
+    finally:
+        os.close(directory)
+
+
 def _open(path: str, flags: int) -> int:
     # Check every component again when a worker opens a file or retries a transfer.
     if '\0' in path or '..' in path.split('/'):
@@ -58,6 +76,8 @@ def _open(path: str, flags: int) -> int:
     )
     if fd < 0:
         error = ctypes.get_errno()
+        if error == errno.ENOSYS:
+            return _open_at(path, flags)
         raise OSError(error, os.strerror(error), path)
     return fd
 
