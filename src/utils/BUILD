@@ -93,6 +93,7 @@ osmo_py_library(
     name = "auth",
     srcs = ["auth.py"],
     deps = [
+        requirement("cryptography"),
         requirement("pydantic"),
         requirement("pyjwt"),
         requirement("jwcrypto"),
