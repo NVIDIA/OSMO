@@ -35,6 +35,7 @@ object storage. The tests exercise:
 # pylint: disable=protected-access
 
 import contextlib
+import errno
 import os
 import tempfile
 import unittest
@@ -376,6 +377,25 @@ class TestUploadWorkerInputGenerator(unittest.TestCase):
                 ) for source in (root + '/*', second)]
                 items = uploading._upload_worker_input_generator(paths, None, False, None)
                 self.assertEqual([item.destination for item in items], ['regular', 'second'])
+
+    @unittest.skipUnless(hasattr(upload_source, '_syscall'), 'Linux only')
+    def test_upload_without_openat2(self):
+        with _temporary_directory() as root, \
+                mock.patch.object(upload_source, '_syscall', return_value=-1), \
+                mock.patch.object(upload_source.ctypes, 'get_errno', return_value=errno.ENOSYS):
+            folder = os.path.join(root, 'nested')
+            os.mkdir(folder)
+            path = os.path.join(folder, 'file')
+            with open(path, 'wb') as stream:
+                stream.write(b'data')
+            os.symlink('nested', os.path.join(root, 'link'))
+            os.symlink('file', os.path.join(folder, 'alias'))
+            self.assertEqual(list(upload_source.walk(root)), [(path, 4)])
+            with open(path, 'rb', opener=upload_source.opener) as stream:
+                self.assertEqual(stream.read(), b'data')
+            for name in ('link/file', 'nested/alias', 'nested/../nested/file'):
+                with self.subTest(name=name), self.assertRaises(OSError):
+                    upload_source.source_stat(os.path.join(root, name))
 
     def test_opener_rejects_links_and_non_regular_files(self):
         with _temporary_directory() as root:
