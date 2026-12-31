@@ -809,6 +809,54 @@ class WorkflowSpecGetNumTasksTest(unittest.TestCase):
 class TemplateSpecLoadTemplateWithVariablesTest(unittest.TestCase):
     """Jinja variable coercion and osmo token protection."""
 
+    def test_workflow_spec_size_limit_must_be_a_positive_integer(self):
+        for limit in (True, False, 0, -1):
+            with self.subTest(limit=limit), self.assertRaises(pydantic.ValidationError):
+                connectors.WorkflowConfig(max_workflow_spec_size_bytes=limit)
+        config = connectors.WorkflowConfig(max_workflow_spec_size_bytes=1)
+        self.assertEqual(config.max_workflow_spec_size_bytes, 1)
+
+    def test_workflow_spec_limit_round_trips_through_storage(self):
+        database = _mock_database()
+        key = 'max_workflow_spec_size_bytes'
+        config = connectors.WorkflowConfig(max_workflow_spec_size_bytes=2048)
+        stored = config.serialize(database)
+        self.assertEqual(stored[key], '2048')
+        restored = connectors.WorkflowConfig.deserialize(stored, database)
+        self.assertEqual(restored.max_workflow_spec_size_bytes, 2048)
+        with self.assertRaises(pydantic.ValidationError):
+            connectors.WorkflowConfig.model_validate({key: '2048'})
+        for value in ('0', '-1', '1.5', 'true', True, False):
+            with self.subTest(value=value), self.assertRaises(pydantic.ValidationError):
+                connectors.WorkflowConfig.deserialize({key: value}, database)
+
+    def test_workflow_spec_limit_counts_utf8_bytes_before_parsing(self):
+        database = _mock_database()
+        database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 4
+        with mock.patch.object(connectors.PostgresConnector, 'get_instance',
+                               return_value=database), \
+             mock.patch.object(workflow.workflow_utils, 'parse_workflow_spec') as parse:
+            for spec in (workflow.TemplateSpec(file='abcé'),
+                         workflow.TemplateSpec(file='ok', uploaded_templated_spec='12345')):
+                with self.subTest(spec=spec), self.assertRaisesRegex(
+                        osmo_errors.OSMOUsageError, '4 bytes'):
+                    spec.load_template_with_variables()
+            parse.assert_not_called()
+
+    def test_workflow_spec_limit_includes_rendered_output(self):
+        database = _mock_database()
+        database.get_workflow_configs.return_value.max_workflow_spec_size_bytes = 4
+        with mock.patch.object(connectors.PostgresConnector, 'get_instance',
+                               return_value=database), \
+             mock.patch.object(workflow.workflow_utils, 'parse_workflow_spec',
+                               return_value=('text', None)), \
+             mock.patch.object(workflow.jinja_sandbox, 'sandboxed_jinja_substitute',
+                               side_effect=['abé', 'abcé']):
+            spec = workflow.TemplateSpec(file='abé', uploaded_templated_spec='abc')
+            self.assertEqual(spec.load_template_with_variables(), 'abé')
+            with self.assertRaisesRegex(osmo_errors.OSMOUsageError, '4 bytes'):
+                spec.load_template_with_variables()
+
     def _render(self, spec: workflow.TemplateSpec, file_text: str = 'workflow: {}',
                 default_values: dict | None = None) -> mock.Mock:
         with mock.patch('src.utils.job.workflow.workflow_utils.parse_workflow_spec',

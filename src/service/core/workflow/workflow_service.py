@@ -366,13 +366,22 @@ def submit_workflow(pool_name: str,
 
     context = objects.WorkflowServiceContext.get()
     canonical_labels: Dict[str, str] | None = None
+    workflow_config = context.database.get_workflow_configs()
+    has_overrides = bool(env_vars or label_overrides)
+    source: workflow.TemplateSpec | objects.StoredWorkflowSpec
     if workflow_id:
         source_workflow = workflow.Workflow.fetch_from_db(
             context.database, workflow_id, fetch_groups=False)
         canonical_labels = source_workflow.labels
-        wf_spec = helpers.gather_stream_content(download_workflow_spec(workflow_id))
-        template_spec = workflow.TemplateSpec(file=wf_spec, set_variables=[])
-    elif not template_spec:
+        source = objects.StoredWorkflowSpec(
+            helpers.gather_stream_content(download_workflow_spec(source_workflow.workflow_id)))
+        if has_overrides:
+            workflow.check_workflow_spec_size(
+                source.content, workflow_config.max_workflow_spec_size_bytes,
+                'saved YAML before overrides')
+    elif template_spec is not None:
+        source = template_spec
+    else:
         raise osmo_errors.OSMOUsageError(
             'Need to provide either file contents or workflow ID.'
         )
@@ -385,12 +394,16 @@ def submit_workflow(pool_name: str,
         pool=pool_name, priority=priority)
 
     workflow_dict = workflow_submit_info.construct_workflow_dict(
-        template_spec,
+        source,
         label_overrides=label_overrides,
         canonical_labels=canonical_labels)
 
     if dry_run:
         spec = yaml.dump(workflow_dict)
+        if template_spec is not None or has_overrides:
+            # The CLI may send this serialized result back as the next request's file.
+            workflow.check_workflow_spec_size(
+                spec, workflow_config.max_workflow_spec_size_bytes, 'serialized dry-run YAML')
         return objects.SubmitResponse(name=workflow_submit_info.name, spec=spec)
 
     workflow_spec = workflow_submit_info.construct_workflow_spec_from_dict(workflow_dict)
@@ -415,19 +428,24 @@ def submit_workflow(pool_name: str,
     else:
         update_env_vars(workflow_spec.tasks)
 
+    if has_overrides:
+        # Query parameters can add data to many tasks after the template size checks.
+        changed_spec = {'workflow': workflow_spec.model_dump(mode='json', exclude_defaults=True)}
+        workflow.check_workflow_spec_size(
+            yaml.safe_dump(changed_spec, allow_unicode=True),
+            workflow_config.max_workflow_spec_size_bytes, 'YAML with overrides')
+
     group_and_task_uuids: Dict[str, common.UuidPattern] = {}
     rendered_spec = workflow_spec.parse(context.database,
                                         workflow_submit_info.backend, workflow_submit_info.pool,
                                         group_and_task_uuids)
 
-    workflow_config = context.database.get_workflow_configs()
     if rendered_spec.get_num_tasks() > workflow_config.max_num_tasks:
         raise osmo_errors.OSMOUserError(
             f'Workflow cannot have more than {workflow_config.max_num_tasks} tasks.'
         )
 
     original_templated_spec = template_spec.uploaded_templated_spec if template_spec else None
-
 
     warnings = workflow_submit_info.validate_workflow_spec(
         rendered_spec, group_and_task_uuids,
@@ -486,8 +504,8 @@ def restart_workflow(pool_name: str,
             f'Restart can only be used on FAILED workflows: '
             f'Workflow {workflow_id} has status {workflow_obj.status}')
 
-    wf_spec = helpers.gather_stream_content(download_workflow_spec(workflow_id))
-    template_spec = workflow.TemplateSpec(file=wf_spec, set_variables=[])
+    stored_spec = objects.StoredWorkflowSpec(
+        helpers.gather_stream_content(download_workflow_spec(workflow_id)))
     user = connectors.parse_username(user_header)
 
     workflow_submit_info = objects.WorkflowSubmitInfo(
@@ -496,7 +514,7 @@ def restart_workflow(pool_name: str,
         pool=pool_name, priority=workflow_obj.priority)
 
     workflow_dict = workflow_submit_info.construct_workflow_dict(
-        template_spec, canonical_labels=workflow_obj.labels)
+        stored_spec, canonical_labels=workflow_obj.labels)
 
     workflow_spec = workflow_submit_info.construct_workflow_spec_from_dict(workflow_dict)
 
@@ -546,17 +564,14 @@ def restart_workflow(pool_name: str,
                                         workflow_submit_info.backend, workflow_submit_info.pool,
                                         group_and_task_uuids)
 
-    original_templated_spec = template_spec.uploaded_templated_spec if template_spec else None
-
-
     warnings = workflow_submit_info.validate_workflow_spec(
         rendered_spec, group_and_task_uuids,
         login.construct_roles_list(roles_header),
-        original_templated_spec)
+        None)
 
     return workflow_submit_info.send_submit_workflow_to_queue(rendered_spec,
                                                               group_and_task_uuids,
-                                                              original_templated_spec,
+                                                              None,
                                                               warnings=warnings)
 
 

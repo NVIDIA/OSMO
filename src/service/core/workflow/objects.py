@@ -911,6 +911,11 @@ class RouterResponse(pydantic.BaseModel):
     cookie: str
 
 
+class StoredWorkflowSpec(NamedTuple):
+    """Rendered YAML from the service-owned workflow log, never a request body."""
+    content: str
+
+
 class WorkflowSubmitInfo(pydantic.BaseModel):
     ''' Performs the workflow submission in steps '''
     context: WorkflowServiceContext
@@ -955,7 +960,7 @@ class WorkflowSubmitInfo(pydantic.BaseModel):
 
     def construct_workflow_dict(
             self,
-            template_spec: workflow.TemplateSpec,
+            template_spec: workflow.TemplateSpec | StoredWorkflowSpec,
             label_overrides: List[str] | None = None,
             canonical_labels: Dict[str, str] | None = None) -> Dict:
         # Render the workflow spec
@@ -965,7 +970,12 @@ class WorkflowSubmitInfo(pydantic.BaseModel):
         self.backend = pool_info.backend
 
         try:
-            updated_workflow_txt = template_spec.load_template_with_variables()
+            # Saved YAML has already been rendered and may exceed today's submission limit.
+            # In particular, never interpret literal file contents as another Jinja template.
+            if isinstance(template_spec, StoredWorkflowSpec):
+                updated_workflow_txt = template_spec.content
+            else:
+                updated_workflow_txt = template_spec.load_template_with_variables()
             updated_workflow_dict: Dict[str, Any] = yaml.safe_load(updated_workflow_txt)
         except yaml.YAMLError as yaml_error:
             err_msg=f'Workflow spec is not properly formatted: {yaml_error}'

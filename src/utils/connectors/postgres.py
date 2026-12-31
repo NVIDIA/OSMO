@@ -3101,6 +3101,7 @@ class WorkflowConfig(DynamicConfig):
     labels_config: LabelsConfig = LabelsConfig()
 
     max_num_tasks: int = 20
+    max_workflow_spec_size_bytes: int = pydantic.Field(1024 * 1024, gt=0, strict=True)
     max_num_ports_per_task: int = 30  # Isaac Sim Streaming Client needs 27 ports
     max_retry_per_task: int = 0
     max_retry_per_job: int = 5
@@ -3118,6 +3119,15 @@ class WorkflowConfig(DynamicConfig):
     max_event_log_lines: int = 100
 
     task_heartbeat_frequency: str = '10m'
+
+    @pydantic.field_validator('max_workflow_spec_size_bytes', mode='before')
+    @classmethod
+    def _parse_stored_spec_limit(cls, value: Any, info: pydantic.ValidationInfo) -> Any:
+        # DynamicConfig.serialize stores top-level integers as decimal strings.
+        if (info.context and info.context.get('_from_db') and
+                isinstance(value, str) and value.isascii() and value.isdecimal()):
+            return int(value)
+        return value
 
     def get_type(self) -> ConfigType:
         """ Returns what ConfigType applies to this Dynamic Config """
