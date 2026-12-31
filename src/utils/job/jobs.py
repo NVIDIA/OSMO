@@ -499,7 +499,10 @@ class CreateGroup(BackendJob, WorkflowJob, backend_job_defs.BackendCreateGroupMi
         if not self.k8s_resources:
             workflow_config = context.postgres.get_workflow_configs()
             backend_config_cache = connectors.BackendConfigCache()
-            workflow_obj = workflow.Workflow.fetch_from_db(context.postgres, self.workflow_id)
+            # Only workflow-level fields are needed here; loading every group and task row
+            # made each CreateGroup O(tasks in the workflow).
+            workflow_obj = workflow.Workflow.fetch_from_db(context.postgres, self.workflow_id,
+                                                           fetch_groups=False)
 
             resources, pod_specs = group_obj.get_kb_specs(
                 self.workflow_uuid,

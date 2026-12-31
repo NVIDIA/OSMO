@@ -162,5 +162,45 @@ class WebsocketWorkerRunJobsTest(unittest.TestCase):
         self.assertIsNone(worker._current_job)
 
 
+class WebsocketWorkerHandleJobTest(unittest.TestCase):
+    """handle_job loads only the workflow row for a workflow job."""
+
+    JOB_SPEC = {
+        'job_type': 'CreateGroup', 'super_type': 'frontend', 'backend': 'back',
+        'group_name': 'g1', 'workflow_id': 'test-workflow-1',
+        'workflow_uuid': 'a7cce9b153fd4e33b0ad363eed207316', 'user': 'alice',
+        'k8s_resources': [{'kind': 'Pod'}],
+        'job_id': 'a7cce9b153fd4e33b0ad363eed207316-g1-submit', 'job_uuid': 'job-uuid-x'}
+
+    def _worker(self):
+        worker = objects.WebsocketWorker.__new__(objects.WebsocketWorker)
+        worker._current_job = None
+        worker.redis_client = mock.Mock()
+        worker.redis_client.incr.return_value = 1
+        worker.redis_client.get.return_value = b'job-uuid-x'
+        worker.context = cast(jobs.JobExecutionContext, types.SimpleNamespace(
+            postgres=mock.Mock()))
+        worker.context.postgres.get_workflow_configs.return_value = types.SimpleNamespace(
+            max_retry_per_job=5)
+        worker._progress_writer = mock.Mock()
+        worker._progress_iter_freq = datetime.timedelta(seconds=15)
+        worker.websocket = mock.Mock()
+        worker.websocket.send_bytes = mock.AsyncMock()
+        return worker
+
+    def test_workflow_job_fetches_workflow_without_groups(self):
+        worker = self._worker()
+        workflow_obj = types.SimpleNamespace(logs='redis://localhost:6379/0',
+                                             workflow_id='test-workflow-1', user='alice')
+        with mock.patch.object(objects.workflow.Workflow, 'fetch_from_db',
+                               return_value=workflow_obj) as mock_fetch, \
+             mock.patch.object(jobs.CreateGroup, 'prepare_execute', return_value=(True, '')):
+            asyncio.run(worker.handle_job(self.JOB_SPEC))
+        mock_fetch.assert_called_once()
+        self.assertIs(mock_fetch.call_args.kwargs.get('fetch_groups'), False)
+        self.assertIs(worker._current_job.workflow, workflow_obj)
+        worker.websocket.send_bytes.assert_awaited_once()
+
+
 if __name__ == '__main__':
     unittest.main()

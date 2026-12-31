@@ -232,8 +232,9 @@ class WebsocketWorker(kombu.mixins.ConsumerMixin):
             # Send the job to the backend worker
             if isinstance(job, jobs.WorkflowJob):
                 # Initialize workflow object and redis connections
+                # Only workflow-level fields (logs, workflow_id, user) are used for the job.
                 job_workflow = workflow.Workflow.fetch_from_db(
-                    self.context.postgres, job.workflow_id)
+                    self.context.postgres, job.workflow_id, fetch_groups=False)
                 log_redis = None
                 try:
                     log_redis = redis.from_url(job_workflow.logs)
